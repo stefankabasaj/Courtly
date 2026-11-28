@@ -13,7 +13,7 @@ A backend for managing tennis courts, bookings and payment records. Built around
 
 **Java 21 · Spring Boot 3.5 · PostgreSQL 16 · Redis · Kafka · Docker**
 
-[Application docs](./Courtly/README.md) &nbsp; / &nbsp; [Design decisions](./Courtly/docs/decisions.md) &nbsp; / &nbsp; [Local setup](./Courtly/docs/local-setup.md) &nbsp; / &nbsp; [Postman collection](./Courtly/Courtly-API.postman_collection.json)
+[Review guide](./Courtly/docs/review-guide.md) &nbsp; / &nbsp; [Application docs](./Courtly/README.md) &nbsp; / &nbsp; [Design decisions](./Courtly/docs/decisions.md) &nbsp; / &nbsp; [Local setup](./Courtly/docs/local-setup.md) &nbsp; / &nbsp; [Postman collection](./Courtly/Courtly-API.postman_collection.json)
 
 ---
 
@@ -28,7 +28,7 @@ Payments use a **simulated gateway** for development. Unpaid bookings expire aut
 | Concern | Implementation |
 | :--- | :--- |
 | Authentication & access | Spring Security, JWT and user/admin roles |
-| Payment retries | Idempotency keys return the original result for repeated requests |
+| Payment retries | A booking row lock serializes attempts; idempotency keys replay completed responses |
 | Booking events | Kafka and a transactional outbox |
 | Notifications | A separate service sends emails from booking events |
 | Login protection | Redis-backed rate limits shared between instances |
@@ -58,7 +58,7 @@ Prometheus scrapes the API and notification service. Grafana ships with a provis
 
 - **Double-booking protection.** A PostgreSQL exclusion constraint rejects overlapping reservations, including requests that race across API replicas. [Migration](./Courtly/src/main/resources/db/migration/V2__fix_admin_password_and_overlap_constraint.sql)
 - **Reliable booking events.** The booking change and outbox entry share a database transaction. Publishing is at least once; the notification service uses Redis to track sent event IDs. [Outbox publisher](./Courtly/src/main/java/com/stefankabasaj/courtly/event/OutboxPublisher.java)
-- **Payment retries.** Redis claims each idempotency key before processing and caches the completed response. The design notes describe the remaining crash window. [Idempotency service](./Courtly/src/main/java/com/stefankabasaj/courtly/idempotency/IdempotencyService.java)
+- **Payment retries.** A database row lock prevents concurrent retries from overwriting a successful payment. Redis claims idempotency keys and caches completed responses; the design notes explain the remaining response-replay crash window. [Regression test](./Courtly/src/test/java/com/stefankabasaj/courtly/service/PaymentConcurrencyTest.java)
 
 See the [design notes](./Courtly/docs/decisions.md) for the tradeoffs, failure cases and implementation details.
 
@@ -69,6 +69,7 @@ From the repository root:
 ```bash
 cd Courtly
 cp .env.example .env
+# Configure .env before starting the stack.
 docker compose up --build
 ```
 
@@ -89,10 +90,10 @@ Before starting, configure your local environment file, including `JWT_SECRET`, 
 | :--- | :--- |
 | [`Courtly/src/`](./Courtly/src/) | Application source and tests |
 | [`Courtly/notification-service/`](./Courtly/notification-service/) | Event-driven booking emails |
-| [`Courtly/docs/`](./Courtly/docs/) | Local setup and design decisions |
+| [`Courtly/docs/`](./Courtly/docs/) | Review guide, local setup and design decisions |
 | [`Courtly/pom.xml`](./Courtly/pom.xml) | Maven dependencies and build configuration |
 | [`Courtly/docker-compose.yml`](./Courtly/docker-compose.yml) | Local container setup |
-| [`Courtly/CONTRIBUTING.md`](./Courtly/CONTRIBUTING.md) | Contribution guidelines |
+| [`CONTRIBUTING.md`](./CONTRIBUTING.md) | Contribution guidelines |
 
 ## Verification
 
@@ -103,7 +104,7 @@ From the application directory, run the API tests and then the notification serv
 (cd notification-service && ./mvnw test)
 ```
 
-PostgreSQL integration tests use Testcontainers and need Docker. For the full local stack, run:
+PostgreSQL and Redis integration tests use Testcontainers and need Docker. Without Docker, those tests are skipped. For the full local stack, run:
 
 ```bash
 ./scripts/smoke-test.sh
