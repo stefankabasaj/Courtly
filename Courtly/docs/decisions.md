@@ -14,18 +14,18 @@ Now the exception type is the HTTP code. Hard to get wrong.
 
 ## JOIN FETCH on lazy relations
 
-Booking has `@ManyToOne(LAZY)` on user and court. If I don't JOIN FETCH on every query, I get either:
+Booking has `@ManyToOne(LAZY)` on user and court. Accessing those relations without planning the fetch can cause:
 
 1. `LazyInitializationException` if I access `booking.getUser()` outside the transaction
 2. N+1 queries if I access them in a loop inside the transaction
 
-The `WithDetails` query variants in `BookingRepository` solve both.
+The `WithDetails` query variants in `BookingRepository` fetch the relations needed for responses. The payment lookup instead locks only the booking row; related data is read within the same transaction.
 
 ## 404 instead of 403 for unauthorized access
 
 If someone tries to GET a booking they don't own, the natural response is 403 Forbidden. But that confirms the booking exists. Returning 404 instead leaks no information - the user can't tell if the booking exists at all.
 
-This isn't strictly correct from an HTTP standpoint, but it's better security.
+This keeps the response the same for a missing booking and one the caller cannot access.
 
 ## Soft delete on courts and users
 
@@ -39,7 +39,7 @@ Picked 2 hours arbitrarily. Felt right for a tennis venue - enough time to poten
 
 ## BCrypt strength 12
 
-Default is 10. Each strength level doubles the time. 12 takes about 250ms per hash. Slow enough that GPU brute force is impractical, fast enough that nobody complains about login time.
+BCrypt uses a work factor of 12. Each additional level roughly doubles the hashing work; actual latency depends on the deployment hardware. The work factor needs to balance login latency with the cost of offline password guessing. Redis rate limits separately restrict online login attempts.
 
 ## Exclusion constraint for double-booking
 
@@ -58,7 +58,13 @@ If two requests slip through the app check, the database rejects the second one 
 
 ## Failed payments can be retried
 
-A booking has at most one payment row. If the (simulated) gateway declines, the row is kept as FAILED and the next attempt reuses it, so the booking is never stuck in PENDING. Once a payment is SUCCESS the booking is CONFIRMED and further attempts are rejected.
+A booking has at most one payment row. A declined simulated payment is kept as FAILED and reused on the next attempt. A successful payment confirms the booking; later attempts are rejected.
+
+The unique constraint prevents duplicate payment rows, but it cannot stop two retries from updating the same existing row. Without a lock, a declined retry could overwrite SUCCESS after another transaction had confirmed the booking.
+
+`PaymentService` now acquires a pessimistic write lock on the booking before checking its status or reading its payment. Attempts for the same booking are serialized even when they use different idempotency keys or no key. The waiting transaction sees the committed booking status before deciding whether it can proceed.
+
+`PaymentConcurrencyTest` reproduces the overwrite with two real transactions and checks that a successful payment survives. `BookingRepositoryPostgresTest` verifies the waiting read against PostgreSQL. Approval and decline are controlled separately in the service tests so both outcomes are checked on every run.
 
 ## Admin account from the environment
 
@@ -66,7 +72,9 @@ The first migration seeded `admin@courtly.com` with a password that was publishe
 
 ## Unpaid bookings expire
 
-A PENDING booking holds its slot. Without a deadline anyone could block a court for days without paying. `BookingExpiryJob` runs every minute and cancels PENDING bookings older than `BOOKING_PAYMENT_TIMEOUT`. It is one UPDATE that also bumps `version`, so a payment racing with it fails on the optimistic lock (409) instead of confirming a booking that was just cancelled. `PaymentService` also rejects payments outside the window, which covers the up-to-a-minute gap between runs.
+A PENDING booking holds its slot until its payment deadline. `BookingExpiryJob` runs at the configured interval and selects expired pending rows with `FOR UPDATE SKIP LOCKED`. Each selected booking is cancelled through an entity update, preserving optimistic locking and timestamps, and its expiry event is recorded in the same transaction.
+
+Concurrent expiry jobs skip rows already locked by another transaction. A payment attempt holds the booking row lock while it checks the deadline and processes the result. `PaymentService` also rejects payments outside the window, covering the gap before the next expiry run.
 
 ## Login rate limit
 
@@ -82,7 +90,7 @@ The IP is the socket's remote address, not `X-Forwarded-For`, because a client c
 
 `docker compose` runs two app replicas behind nginx. It's mostly here to keep the app honest about state: anything kept in one instance's memory is a bug the moment there are two, and the smoke test runs every check through the load balancer.
 
-What had to change: the login counters (Redis, above). What didn't: sessions (there are none, JWT), and `BookingExpiryJob`, which runs on both instances but is a single `UPDATE ... WHERE status = 'PENDING'` - running it twice just finds nothing the second time. A real distributed lock (ShedLock, Redis locks) would only be needed for a job that must not run twice.
+JWT authentication does not depend on an HTTP session. Login counters and idempotency entries live in Redis. Expiry jobs coordinate through PostgreSQL row locks, and outbox publishers use a PostgreSQL advisory lock so only one instance publishes a batch at a time.
 
 ## Opening hours and availability
 
@@ -92,7 +100,7 @@ The grid is built from one query for the whole day. A slot is taken if any PENDI
 
 ## Idempotency keys on payments
 
-The payment endpoint was already safe against double charging - one payment row per booking, enforced by the database. But "safe" there meant the second click got a 409, and a client that timed out had no way to learn what the first request did. With an `Idempotency-Key` header (what Stripe does), the repeat gets the original answer back.
+The booking row lock and payment constraint protect stored payment state. An `Idempotency-Key` adds response replay: a client that times out can retry the same request and receive its completed result rather than making another payment attempt. Payments here are simulated; integrating a real provider would also require provider-side idempotency and reconciliation.
 
 `IdempotencyService` keeps it in Redis, per user. The key is claimed with `SET NX` before the payment runs, so two copies arriving together can't both run - the second gets 409 "still being processed". The claim expires after a minute, so a crash mid-request doesn't lock the key for a day; the finished result is kept for 24 hours. If the payment throws, the transaction rolled back and the claim is dropped, so the same key can be retried. A key sent again with a different booking is refused rather than replayed, because that's a bug in the client that replaying would hide.
 
@@ -145,7 +153,7 @@ One thing that bit me: Kafka's auto-create. The notification service started fir
 
 The event JSON is the contract. Each service has its own copy of the record instead of a shared library, so they can be deployed separately; fields can be added, not renamed or removed.
 
-`BookingExpiryJob` used to be one bulk `UPDATE`. It needs to know which bookings it expired now, to record their events, so it locks them with `SELECT ... FOR UPDATE SKIP LOCKED` and updates them one by one. Both instances can run it at the same time and still each booking expires - and gets its email - once.
+`BookingExpiryJob` used to be one bulk `UPDATE`. It needs to know which bookings it expired now, to record their events, so it locks them with `SELECT ... FOR UPDATE SKIP LOCKED` and updates them one by one. Both instances can run concurrently while row locks keep them from selecting the same booking. Email delivery remains at least once: a crash after sending but before recording the sent event ID can produce a duplicate, and those IDs expire after seven days.
 
 Why Kafka and not RabbitMQ, which is honestly the more natural fit for "send an email when X happens": events stay in the topic after they're read, so a second consumer (stats, a calendar sync) can be added later and read the same history. That, and Kafka is what I wanted to learn.
 

@@ -2,13 +2,30 @@
 
 ## What you need
 
-- Java 21
-- Docker
+- Docker with the Compose plugin for the complete stack.
+- Java 21 when running Maven or starting the API outside Docker. The Maven Wrapper is included.
+- Bash, `curl`, `jq` and `openssl` for the full-stack smoke test.
 
-## Easiest way
+## Start the complete stack
+
+From the repository root:
 
 ```bash
+cd Courtly
 cp .env.example .env
+```
+
+Edit `.env` before starting. Set your local database credentials and a random `JWT_SECRET`. Set `ADMIN_EMAIL` and an `ADMIN_PASSWORD` of at least 12 characters if you want to try the admin endpoints. Keep this file out of Git.
+
+To generate a JWT secret:
+
+```bash
+openssl rand -base64 64
+```
+
+Then start the stack from the same application directory:
+
+```bash
 docker compose up --build
 ```
 
@@ -19,20 +36,19 @@ Postgres, Redis, Kafka and Mailpit start first, then two app instances, nginx in
 - Dashboard: http://localhost:3001 (Grafana, no login needed to look; `admin` / `GRAFANA_ADMIN_PASSWORD` to edit)
 - Metrics and alerts: http://localhost:9090 (Prometheus - the Alerts tab shows what would fire)
 
-Every response has an `X-Request-Id` header. To see everything one request did, in both services:
+Every response has an `X-Request-Id` header. To see everything one request did, in both services, replace `REQUEST_ID` with the response header value:
 
 ```bash
-docker compose logs app notifications | grep <request id>
+docker compose logs app notifications | grep -- 'REQUEST_ID'
 ```
 
 To see which instance answered what: `docker compose logs -f nginx`.
 
-## Running just the database
+## Run the API from your IDE
 
-If I want to run the app from IntelliJ or `mvnw spring-boot:run`:
+From `Courtly/`, with `.env` already configured:
 
 ```bash
-cp .env.example .env
 docker compose up postgres redis kafka mailpit -d
 set -a; source .env; set +a   # Spring doesn't read .env by itself
 ./mvnw spring-boot:run
@@ -42,11 +58,14 @@ In IntelliJ, put the same variables in the run configuration instead (or use the
 
 ## Running tests
 
+From `Courtly/`:
+
 ```bash
 ./mvnw test
+(cd notification-service && ./mvnw test)
 ```
 
-Most tests are plain unit tests with mocks, plus `@WebMvcTest` controller tests. The repository tests (`*PostgresTest`) and the Redis counter test start real PostgreSQL and Redis containers with Testcontainers, and run the real Flyway migrations - so they need Docker. Without Docker they're skipped, not failed.
+Most tests are plain unit tests with mocks, plus `@WebMvcTest` controller tests. The PostgreSQL repository tests and the Redis rate-limit and idempotency tests start real containers with Testcontainers, and run the real Flyway migrations - so they need Docker. Without Docker they're skipped, not failed.
 
 ## Connecting to the database
 
@@ -105,11 +124,6 @@ Older versions seeded `admin@courtly.com` / `Admin123!`. That password is public
 | `REDIS_PORT` | `6379` |
 | `SERVER_PORT` | `8080` |
 | `GRAFANA_ADMIN_PASSWORD` | `admin` (docker compose only) |
-
-Generate a JWT secret:
-```bash
-openssl rand -base64 64
-```
 
 ## Smoke test
 
