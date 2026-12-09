@@ -2,13 +2,11 @@
 
 [![CI](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml/badge.svg)](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml)
 
-A tennis court booking backend built with Java 21, Spring Boot 3.5 and PostgreSQL 16.
+I built Courtly, a tennis court booking API, because competitive tennis gave me a domain I knew well. Players can check availability, book a court, and cancel a reservation. PostgreSQL prevents overlapping bookings on the same court even when requests reach different API instances.
 
-My background is in competitive tennis, so court booking was a familiar domain to build around. Players can register, check availability and reserve a court. Administrators manage courts and bookings.
+Built with Java 21, Spring Boot 3.5, and PostgreSQL 16. Payments are simulated, local booking emails go to Mailpit, and bookings use one venue timezone.
 
-This is a backend portfolio project. Payments use a simulated gateway, local emails go to Mailpit, and booking times follow a single venue timezone. There is no customer-facing frontend or live payment integration.
-
-[Setup guide](./Courtly/docs/local-setup.md) · [Design notes](./Courtly/docs/decisions.md) · [Application docs](./Courtly/README.md) · [Review guide](./Courtly/docs/review-guide.md) · [Postman collection](./Courtly/Courtly-API.postman_collection.json)
+[Review guide](./Courtly/docs/review-guide.md) · [Local setup](./Courtly/docs/local-setup.md) · [Design notes](./Courtly/docs/decisions.md) · [Application docs](./Courtly/README.md) · [Postman collection](./Courtly/Courtly-API.postman_collection.json)
 
 ## What it handles
 
