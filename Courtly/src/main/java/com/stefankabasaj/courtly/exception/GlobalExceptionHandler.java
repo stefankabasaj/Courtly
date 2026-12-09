@@ -6,6 +6,7 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Path;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessResourceFailureException;
+import com.stefankabasaj.courtly.service.CourtService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
@@ -141,6 +142,12 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleDataIntegrity(
             DataIntegrityViolationException ex, HttpServletRequest req) {
         log.warn("Data integrity violation at {}: {}", req.getRequestURI(), ex.getMostSpecificCause().getMessage());
+        for (Throwable cause = ex.getCause(); cause != null; cause = cause.getCause()) {
+            if (cause instanceof org.hibernate.exception.ConstraintViolationException constraint
+                    && "uq_courts_name".equals(constraint.getConstraintName())) {
+                return error(HttpStatus.CONFLICT, "Conflict", CourtService.DUPLICATE_NAME_MESSAGE, req);
+            }
+        }
         return error(HttpStatus.CONFLICT, "Conflict",
                 "The request conflicts with existing data. Please check it and try again.", req);
     }

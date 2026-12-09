@@ -11,7 +11,8 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -32,11 +33,12 @@ public class BookingExpiryJob {
     private final BookingRepository bookingRepository;
     private final BookingProperties bookingProperties;
     private final BookingEventRecorder events;
+    private final Clock clock;
 
     @Scheduled(fixedDelayString = "${app.booking.expiry-check-interval-ms:60000}")
     @Transactional
     public void cancelUnpaidBookings() {
-        LocalDateTime cutoff = LocalDateTime.now().minus(bookingProperties.paymentTimeout());
+        Instant cutoff = clock.instant().minus(bookingProperties.paymentTimeout());
 
         List<UUID> bookingIds = bookingRepository.lockExpiredPendingIds(cutoff, BATCH_SIZE);
         if (bookingIds.isEmpty()) {

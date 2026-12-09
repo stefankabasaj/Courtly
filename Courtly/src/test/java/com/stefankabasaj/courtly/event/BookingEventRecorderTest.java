@@ -23,6 +23,7 @@ import org.slf4j.MDC;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -52,7 +53,7 @@ class BookingEventRecorderTest {
                 .startTime(start).endTime(start.plusHours(2))
                 .totalPrice(new BigDecimal("50.00"))
                 .status(Booking.BookingStatus.PENDING)
-                .createdAt(LocalDateTime.of(2030, 5, 30, 18, 0))
+                .createdAt(LocalDateTime.of(2030, 5, 30, 18, 0).atZone(ZoneId.systemDefault()).toInstant())
                 .build();
     }
 

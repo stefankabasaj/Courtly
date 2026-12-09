@@ -22,6 +22,8 @@ public class CourtService {
 
     private final CourtRepository courtRepository;
 
+    public static final String DUPLICATE_NAME_MESSAGE = "A court with this name already exists.";
+
     @Transactional(readOnly = true)
     public List<CourtResponse> getAllActiveCourts() {
         return courtRepository.findAllByActiveTrue()
@@ -51,7 +53,7 @@ public class CourtService {
         log.info("Creating court name='{}'", name);
 
         if (courtRepository.existsByName(name)) {
-            throw new ConflictException("A court named '" + name + "' already exists.");
+            throw new ConflictException(DUPLICATE_NAME_MESSAGE);
         }
 
         Court court = Court.builder()
@@ -72,9 +74,8 @@ public class CourtService {
 
         Court court = findOrThrow(id);
 
-        // a court may keep its own name, but not take another court's
         if (courtRepository.existsByNameAndIdNot(name, id)) {
-            throw new ConflictException("A court named '" + name + "' already exists.");
+            throw new ConflictException(DUPLICATE_NAME_MESSAGE);
         }
 
         court.setName(name);

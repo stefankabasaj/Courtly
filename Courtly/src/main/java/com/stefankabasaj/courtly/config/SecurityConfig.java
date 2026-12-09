@@ -28,7 +28,7 @@ import java.util.List;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-// registered here rather than in AppConfig, so tests that @Import this class get it too
+// registered here rather than in the application configuration, so tests that @Import this class get it too
 @EnableConfigurationProperties(CorsProperties.class)
 @RequiredArgsConstructor
 public class SecurityConfig {

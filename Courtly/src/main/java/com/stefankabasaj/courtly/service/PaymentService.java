@@ -19,6 +19,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -36,6 +37,7 @@ public class PaymentService {
     private final BookingProperties bookingProperties;
     private final BookingEventRecorder events;
     private final MeterRegistry metrics;
+    private final Clock clock;
 
     @Transactional
     public PaymentResponse processPayment(UUID bookingId, UUID payerId, PaymentRequest request) {
@@ -109,7 +111,7 @@ public class PaymentService {
 
     private boolean isPaymentWindowExpired(Booking booking) {
         return booking.getCreatedAt() != null
-                && bookingProperties.payBy(booking.getCreatedAt()).isBefore(LocalDateTime.now());
+                && !clock.instant().isBefore(bookingProperties.payBy(booking.getCreatedAt()));
     }
 
     private PaymentResponse toResponse(Payment payment) {

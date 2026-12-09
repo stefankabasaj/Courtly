@@ -12,8 +12,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
 import java.time.Duration;
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,8 +35,11 @@ class BookingExpiryJobTest {
     @Mock BookingRepository    bookingRepository;
     @Mock BookingEventRecorder events;
 
+    private static final Instant NOW = Instant.parse("2026-10-25T01:05:00Z");
+
     private BookingExpiryJob job() {
-        return new BookingExpiryJob(bookingRepository, new BookingProperties(Duration.ofMinutes(15)), events);
+        return new BookingExpiryJob(bookingRepository, new BookingProperties(Duration.ofMinutes(15)), events,
+                Clock.fixed(NOW, ZoneOffset.UTC));
     }
 
     @Test
@@ -42,15 +47,12 @@ class BookingExpiryJobTest {
     void cutoff() {
         when(bookingRepository.lockExpiredPendingIds(any(), anyInt())).thenReturn(List.of());
 
-        LocalDateTime before = LocalDateTime.now();
         job().cancelUnpaidBookings();
-        LocalDateTime after = LocalDateTime.now();
 
-        ArgumentCaptor<LocalDateTime> cutoff = ArgumentCaptor.forClass(LocalDateTime.class);
+        ArgumentCaptor<Instant> cutoff = ArgumentCaptor.forClass(Instant.class);
         verify(bookingRepository).lockExpiredPendingIds(cutoff.capture(), eq(BookingExpiryJob.BATCH_SIZE));
         assertThat(cutoff.getValue())
-                .isAfterOrEqualTo(before.minusMinutes(15))
-                .isBeforeOrEqualTo(after.minusMinutes(15));
+                .isEqualTo(Instant.parse("2026-10-25T00:50:00Z"));
     }
 
     @Test

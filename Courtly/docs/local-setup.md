@@ -109,6 +109,8 @@ Older versions seeded `admin@courtly.com` / `Admin123!`. That password is public
 | `ADMIN_EMAIL` | - |
 | `ADMIN_PASSWORD` | - (12 chars to 72 bytes) |
 | `APP_TIMEZONE` | `Europe/Belgrade` |
+
+When upgrading an existing database, keep `APP_TIMEZONE` set to the zone used to write existing booking timestamps. Flyway uses it to convert those timestamps to UTC instants. Existing timestamps from a repeated local hour are interpreted using PostgreSQL's timezone rules.
 | `BOOKING_PAYMENT_TIMEOUT` | `15m` |
 | `BOOKING_EXPIRY_CHECK_INTERVAL_MS` | `60000` |
 | `COURTS_OPENING_HOUR` | `7` |

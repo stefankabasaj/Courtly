@@ -28,6 +28,7 @@ import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
@@ -207,8 +208,9 @@ public class BookingService {
                 booking.getCancellationReason(),
                 isCancellable(booking),
                 booking.getStatus() == Booking.BookingStatus.PENDING && booking.getCreatedAt() != null
-                        ? bookingProperties.payBy(booking.getCreatedAt()) : null,
-                booking.getCreatedAt(),
+                        ? bookingProperties.localPayBy(booking.getCreatedAt()) : null,
+                booking.getCreatedAt() == null ? null
+                        : LocalDateTime.ofInstant(booking.getCreatedAt(), ZoneId.systemDefault()),
                 booking.getUpdatedAt()
         );
     }

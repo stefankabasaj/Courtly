@@ -1,10 +1,11 @@
 package com.stefankabasaj.courtly.config;
 
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
-// scheduling is for BookingExpiryJob and OutboxPublisher
+import java.time.Clock;
 @Configuration
 @EnableScheduling
 @EnableConfigurationProperties({
@@ -13,4 +14,10 @@ import org.springframework.scheduling.annotation.EnableScheduling;
         OpeningHoursProperties.class,
         LoginRateLimitProperties.class
 })
-public class AppConfig {}
+public class CourtlyRuntimeConfiguration {
+
+    @Bean
+    Clock clock() {
+        return Clock.systemUTC();
+    }
+}

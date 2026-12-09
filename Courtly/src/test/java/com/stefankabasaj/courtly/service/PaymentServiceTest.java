@@ -25,8 +25,11 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -46,13 +49,16 @@ class PaymentServiceTest {
     PaymentService paymentService;
     SimpleMeterRegistry metrics = new SimpleMeterRegistry();
 
+    private static final Instant NOW = Instant.parse("2026-10-25T01:05:00Z");
+
     private User    user;
     private Booking pendingBooking;
 
     @BeforeEach
     void setUp() {
         paymentService = new PaymentService(
-                paymentRepository, bookingRepository, new BookingProperties(Duration.ofMinutes(15)), events, metrics);
+                paymentRepository, bookingRepository, new BookingProperties(Duration.ofMinutes(15)), events, metrics,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         user = User.builder().id(UUID.randomUUID())
                 .email("stefan@courtly.com").role(User.Role.USER).active(true).build();
         Court court = Court.builder().id(UUID.randomUUID())
@@ -159,7 +165,7 @@ class PaymentServiceTest {
     @Test
     @DisplayName("payment window expired → BusinessException, nothing saved")
     void expiredWindow_throws() {
-        pendingBooking.setCreatedAt(LocalDateTime.now().minusMinutes(16));
+        pendingBooking.setCreatedAt(NOW.minus(Duration.ofMinutes(15)));
         when(bookingRepository.findByIdForPayment(pendingBooking.getId()))
                 .thenReturn(Optional.of(pendingBooking));
 

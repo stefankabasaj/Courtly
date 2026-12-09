@@ -35,6 +35,7 @@ import org.springframework.data.domain.PageRequest;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -190,7 +191,7 @@ class BookingServiceTest {
         @Test @DisplayName("PENDING - created + payment window")
         void pending() {
             Booking booking = buildBooking(Booking.BookingStatus.PENDING);
-            booking.setCreatedAt(LocalDateTime.of(2030, 5, 30, 18, 0));
+            booking.setCreatedAt(LocalDateTime.of(2030, 5, 30, 18, 0).atZone(ZoneId.systemDefault()).toInstant());
 
             assertThat(bookingService.toResponse(booking).payBy())
                     .isEqualTo(LocalDateTime.of(2030, 5, 30, 18, 15));
@@ -199,7 +200,7 @@ class BookingServiceTest {
         @Test @DisplayName("CONFIRMED - nothing left to pay, no deadline")
         void confirmed() {
             Booking booking = buildBooking(Booking.BookingStatus.CONFIRMED);
-            booking.setCreatedAt(LocalDateTime.of(2030, 5, 30, 18, 0));
+            booking.setCreatedAt(LocalDateTime.of(2030, 5, 30, 18, 0).atZone(ZoneId.systemDefault()).toInstant());
 
             assertThat(bookingService.toResponse(booking).payBy()).isNull();
         }

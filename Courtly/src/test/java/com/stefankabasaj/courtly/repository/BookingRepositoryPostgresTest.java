@@ -15,8 +15,11 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -119,7 +122,7 @@ class BookingRepositoryPostgresTest extends PostgresRepositoryTest {
         makeOld(old.getId());
         makeOld(oldPaid.getId());
 
-        List<UUID> ids = bookings.lockExpiredPendingIds(LocalDateTime.now().minusMinutes(15), 100);
+        List<UUID> ids = bookings.lockExpiredPendingIds(Instant.now().minus(Duration.ofMinutes(15)), 100);
 
         assertThat(ids).contains(old.getId()).doesNotContain(fresh.getId(), oldPaid.getId());
     }
@@ -142,7 +145,7 @@ class BookingRepositoryPostgresTest extends PostgresRepositoryTest {
         try {
             CountDownLatch locked  = new CountDownLatch(1);
             CountDownLatch release = new CountDownLatch(1);
-            LocalDateTime cutoff = LocalDateTime.now().minusMinutes(15);
+            Instant cutoff = Instant.now().minus(Duration.ofMinutes(15));
 
             // instance 1: locks the expired rows and keeps its transaction open
             CompletableFuture<List<UUID>> first = CompletableFuture.supplyAsync(() -> tx.execute(s -> {
@@ -208,7 +211,7 @@ class BookingRepositoryPostgresTest extends PostgresRepositoryTest {
     // @CreationTimestamp always sets "now" on insert, so backdate it with SQL
     private void makeOld(UUID bookingId) {
         jdbc.update("UPDATE courtly.bookings SET created_at = ? WHERE id = ?",
-                LocalDateTime.now().minusHours(1), bookingId);
+                OffsetDateTime.now(ZoneOffset.UTC).minusHours(1), bookingId);
     }
 
     private static void await(CountDownLatch latch) {

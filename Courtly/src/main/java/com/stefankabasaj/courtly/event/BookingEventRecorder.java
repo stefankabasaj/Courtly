@@ -54,7 +54,7 @@ public class BookingEventRecorder {
                 type == BookingEventType.BOOKING_CANCELLED || type == BookingEventType.BOOKING_EXPIRED
                         ? booking.getCancellationReason() : null,
                 type == BookingEventType.BOOKING_CREATED && booking.getCreatedAt() != null
-                        ? bookingProperties.payBy(booking.getCreatedAt()) : null,
+                        ? bookingProperties.localPayBy(booking.getCreatedAt()) : null,
                 MDC.get(RequestIdFilter.MDC_KEY)
         );
 

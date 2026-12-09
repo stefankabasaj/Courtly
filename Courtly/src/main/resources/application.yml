@@ -51,6 +51,8 @@ spring:
     locations: classpath:db/migration
     baseline-on-migrate: true
     validate-on-migrate: true
+    placeholders:
+      venue_timezone: ${APP_TIMEZONE:Europe/Belgrade}
 
   # two threads: OutboxPublisher can wait on Kafka for a few seconds, and that
   # shouldn't hold up BookingExpiryJob behind it

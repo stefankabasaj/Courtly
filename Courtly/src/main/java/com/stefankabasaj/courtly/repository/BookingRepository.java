@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -85,12 +86,12 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Query(value = """
         SELECT id FROM courtly.bookings
         WHERE status = 'PENDING'
-          AND created_at < :cutoff
+          AND created_at <= :cutoff
         ORDER BY created_at
         LIMIT :limit
         FOR UPDATE SKIP LOCKED
         """, nativeQuery = true)
-    List<UUID> lockExpiredPendingIds(@Param("cutoff") LocalDateTime cutoff, @Param("limit") int limit);
+    List<UUID> lockExpiredPendingIds(@Param("cutoff") Instant cutoff, @Param("limit") int limit);
 
     @Query("""
         SELECT b FROM Booking b

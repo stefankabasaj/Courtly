@@ -33,6 +33,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.UUID;
@@ -67,6 +68,7 @@ class PaymentConcurrencyTest {
     @TestConfiguration
     static class Config {
         @Bean BookingProperties bookingProperties() { return new BookingProperties(Duration.ofMinutes(15)); }
+        @Bean Clock clock() { return Clock.systemUTC(); }
         @Bean MeterRegistry metrics() { return new SimpleMeterRegistry(); }
     }
 
