@@ -43,7 +43,7 @@ BCrypt uses a work factor of 12. Each additional level roughly doubles the hashi
 
 ## Exclusion constraint for double-booking
 
-The application checks for overlaps before saving and gives a clean error message. But two requests at the exact same millisecond can both pass that check.
+The application checks for overlaps before saving and gives a clean error message. Two concurrent requests can both pass the availability check before either booking commits.
 
 V1 added a partial unique index on `(court_id, start_time, end_time)`. That only rejects two bookings with the *same* start and end - 10:00-12:00 and 11:00-13:00 on the same court both got through. V2 replaces it with a PostgreSQL exclusion constraint:
 
