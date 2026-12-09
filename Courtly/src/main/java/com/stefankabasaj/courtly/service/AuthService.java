@@ -13,6 +13,7 @@ import com.stefankabasaj.courtly.repository.UserRepository;
 import com.stefankabasaj.courtly.security.IssuedToken;
 import com.stefankabasaj.courtly.security.JwtService;
 import com.stefankabasaj.courtly.security.LoginAttemptService;
+import com.stefankabasaj.courtly.security.RegistrationLimiter;
 import com.stefankabasaj.courtly.validation.MaxBytesValidator;
 import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
@@ -33,16 +34,24 @@ public class AuthService {
     // BCrypt limits passwords by UTF-8 bytes, not characters.
     private static final int BCRYPT_MAX_BYTES = 72;
 
+    // A real BCrypt hash (strength 12) checked for unknown emails, so they take as long
+    // as a wrong password and response time doesn't reveal which emails have accounts.
+    private static final String DUMMY_HASH = "$2b$12$xG3s3s5rYZgu8ornxaJnfueA17n1dKUjbfbQ08hidfqBDApWgnT4.";
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final LoginAttemptService loginAttempts;
+    private final RegistrationLimiter registrationLimiter;
     private final MeterRegistry metrics;
 
     @Transactional
-    public UserResponse register(RegisterRequest request) {
+    public UserResponse register(RegisterRequest request, String clientIp) {
         String email = normalizeEmail(request.email());
         log.info("Registering user email={}", email);
+
+        // before the DB and BCrypt, like the login limit
+        registrationLimiter.checkAndRecord(clientIp);
 
         if (userRepository.existsByEmail(email)) {
             throw new ConflictException("An account with this email already exists.");
@@ -75,12 +84,17 @@ public class AuthService {
 
         // Use the same failure response and counters for unknown emails and wrong passwords.
         User user = userRepository.findByEmail(email).orElse(null);
+        if (user == null) {
+            if (MaxBytesValidator.utf8Length(request.password()) <= BCRYPT_MAX_BYTES) {
+                passwordEncoder.matches(request.password(), DUMMY_HASH);   // result ignored
+            }
+        }
         if (user == null || !passwordMatches(request.password(), user)) {
             loginAttempts.recordFailure(email, clientIp);
             countLogin("failed");
             throw new BadCredentialsException("Invalid email or password");
         }
-        loginAttempts.recordSuccess(email);
+        loginAttempts.recordSuccess(email, clientIp);
 
         // Only reveal deactivation after verifying the password.
         if (!user.isActive()) {
