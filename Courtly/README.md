@@ -19,7 +19,7 @@ Health check:
 curl http://localhost:8080/api/v1/health
 ```
 
-Admin account: set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12 characters) in `.env` before the first start. The app creates the account on startup. No admin password is stored in the repository.
+Admin account: set `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12 characters) in `.env` before the first start. The app refuses to start with the placeholder `JWT_SECRET` or `ADMIN_PASSWORD` from `.env.example`. The app creates the account on startup. No admin password is stored in the repository.
 
 For setup options, see the [local setup guide](docs/local-setup.md). For a guided reading of the code and its tests, start with the [review guide](docs/review-guide.md).
 
@@ -29,7 +29,7 @@ For setup options, see the [local setup guide](docs/local-setup.md). For a guide
 - Spring Security with JWT (HMAC, signed with `JWT_SECRET`)
 - Spring Data JPA + Hibernate
 - PostgreSQL 16, Flyway migrations
-- Redis (login rate limit shared between instances)
+- Redis (login rate limit, idempotency keys; append-only file on a volume)
 - nginx in front of two app instances
 - Kafka + transactional outbox for booking events
 - `notification-service`: emails players from those events ([README](notification-service/README.md))
@@ -41,7 +41,7 @@ For setup options, see the [local setup guide](docs/local-setup.md). For a guide
 
 All protected endpoints need `Authorization: Bearer <token>`.
 
-The full spec is generated from the code: Swagger UI at http://localhost:8080/swagger-ui.html, OpenAPI JSON at http://localhost:8080/v3/api-docs.
+The full spec is generated from the code: Swagger UI at http://localhost:8080/swagger-ui.html, OpenAPI JSON at http://localhost:8080/v3/api-docs. Both are off with the `prod` profile unless `API_DOCS_ENABLED=true`.
 
 Times are the courts' local time (`APP_TIMEZONE`, default `Europe/Belgrade`) and are sent without an offset, e.g. `2026-11-05T10:00:00`.
 
@@ -73,7 +73,7 @@ Times are the courts' local time (`APP_TIMEZONE`, default `Europe/Belgrade`) and
 | GET | `/api/v1/bookings/my` | user | own bookings |
 | GET | `/api/v1/bookings/{id}` | user/admin | users see own only |
 | PATCH | `/api/v1/bookings/{id}/cancel` | user | 2h notice, PENDING only |
-| PATCH | `/api/v1/bookings/{id}/admin-cancel` | admin | reason required |
+| PATCH | `/api/v1/bookings/{id}/admin-cancel` | admin | reason required. A paid booking's payment becomes `REFUNDED` |
 | GET | `/api/v1/bookings?page=0&size=20` | admin | all bookings, newest first, max 100 per page |
 
 ### Payments
@@ -89,6 +89,8 @@ Send an `Idempotency-Key` (e.g. a UUID made when the user clicks "pay") and a re
 
 Players get an email when a booking is created, confirmed, cancelled or released. Locally they land in Mailpit: http://localhost:8025.
 
+A user can hold at most 3 unpaid (PENDING) bookings at once (`BOOKING_MAX_PENDING_PER_USER`).
+
 A booking has to be paid within `BOOKING_PAYMENT_TIMEOUT` (default 15 minutes) - the deadline is `payBy` in the booking response. Unpaid bookings are then cancelled automatically with the reason `Not paid in time`, which frees the slot.
 
 ### Errors
@@ -99,4 +101,6 @@ Missing or invalid token: 401. Valid token without the required role: 403. Datab
 
 Fields that are null are left out of responses (e.g. `cancellationReason` on a booking that wasn't cancelled).
 
-After 5 failed logins for one email, or 20 from one IP, within 15 minutes, login answers 429 with a `Retry-After` header until the window ends. That includes the right password, so the limit can't be used to confirm a guess.
+After 5 failed logins for one email from one IP, 20 for one email from all IPs together, or 20 from one IP, within 15 minutes, login answers 429 with a `Retry-After` header until the window ends. That includes the right password, so the limit can't be used to confirm a guess. Counting the 5 per IP means a stranger can't lock someone out of their account from their own machine.
+
+One IP can create at most 10 accounts per hour (`REGISTER_MAX_PER_IP`); after that `/auth/register` answers 429 with `Retry-After`.

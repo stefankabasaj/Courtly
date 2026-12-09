@@ -12,7 +12,8 @@ import java.time.Clock;
         AdminProperties.class,
         BookingProperties.class,
         OpeningHoursProperties.class,
-        LoginRateLimitProperties.class
+        LoginRateLimitProperties.class,
+        RegistrationRateLimitProperties.class
 })
 public class CourtlyRuntimeConfiguration {
 

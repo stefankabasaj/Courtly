@@ -47,9 +47,9 @@ public class BookingEmails {
                     Your booking has been cancelled.
 
                     %s
-                    %s
+                    %s%s
                     Courtly
-                    """.formatted(details(event), reasonLine(event)));
+                    """.formatted(details(event), reasonLine(event), refundLine(event)));
 
             case "BOOKING_EXPIRED" -> createEmail(event, "Booking released", """
                     Hi,
@@ -90,6 +90,15 @@ public class BookingEmails {
 
     private String reasonLine(BookingEvent event) {
         return event.reason() == null || event.reason().isBlank() ? "" : "\nReason: " + event.reason() + "\n";
+    }
+
+    private String refundLine(BookingEvent event) {
+        if (!Boolean.TRUE.equals(event.refunded())) {
+            return "";
+        }
+        String amount = price(event.totalPrice());
+        return "\nYour payment" + (amount.isEmpty() ? "" : " of " + amount)
+                + " is being refunded to the card you paid with.\n";
     }
 
     private static String price(BigDecimal amount) {

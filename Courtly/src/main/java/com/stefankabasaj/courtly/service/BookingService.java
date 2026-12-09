@@ -8,6 +8,7 @@ import com.stefankabasaj.courtly.dto.response.BookingResponse;
 import com.stefankabasaj.courtly.dto.response.PageResponse;
 import com.stefankabasaj.courtly.entity.Booking;
 import com.stefankabasaj.courtly.entity.Court;
+import com.stefankabasaj.courtly.entity.Payment;
 import com.stefankabasaj.courtly.entity.User;
 import com.stefankabasaj.courtly.event.BookingEventRecorder;
 import com.stefankabasaj.courtly.event.BookingEventType;
@@ -16,10 +17,12 @@ import com.stefankabasaj.courtly.exception.ConflictException;
 import com.stefankabasaj.courtly.exception.ResourceNotFoundException;
 import com.stefankabasaj.courtly.repository.BookingRepository;
 import com.stefankabasaj.courtly.repository.CourtRepository;
+import com.stefankabasaj.courtly.repository.PaymentRepository;
 import com.stefankabasaj.courtly.repository.UserRepository;
 import com.stefankabasaj.courtly.security.AuthenticatedUser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -39,18 +42,29 @@ public class BookingService {
 
     private static final int CANCEL_NOTICE_HOURS = 2;
 
+    // Unpaid bookings one user can hold at a time. Without a cap, a script could keep
+    // rebooking every slot as soon as the previous hold expires.
+    static final int DEFAULT_MAX_PENDING_PER_USER = 3;
+
     private final BookingRepository bookingRepository;
     private final CourtRepository courtRepository;
     private final UserRepository userRepository;
+    private final PaymentRepository paymentRepository;
     private final BookingValidator bookingValidator;
     private final BookingEventRecorder events;
     private final BookingProperties bookingProperties;
+
+    // not final on purpose: Spring fills it in, and unit tests that build the service by
+    // hand keep the default
+    @Value("${app.booking.max-pending-per-user:" + DEFAULT_MAX_PENDING_PER_USER + "}")
+    private int maxPendingPerUser = DEFAULT_MAX_PENDING_PER_USER;
 
     @Transactional
     public BookingResponse createBooking(UUID userId, BookingRequest request) {
         log.info("Creating booking userId={} courtId={}", userId, request.courtId());
 
-        User user = userRepository.findById(userId)
+        // Lock the user row so two concurrent requests can't both pass the pending-bookings cap.
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
         Court court = courtRepository.findById(request.courtId())
                 .orElseThrow(() -> new ResourceNotFoundException("Court", request.courtId()));
@@ -64,6 +78,11 @@ public class BookingService {
         }
 
         bookingValidator.validateBookingTimes(request.startTime(), request.endTime());
+
+        if (bookingRepository.countByUserIdAndStatus(userId, Booking.BookingStatus.PENDING) >= maxPendingPerUser) {
+            throw new BusinessException("You already have " + maxPendingPerUser
+                    + " unpaid bookings. Pay for them or cancel one before booking more.");
+        }
 
         // Give a useful error here; the database constraint handles concurrent requests.
         if (bookingRepository.existsOverlappingBooking(
@@ -139,7 +158,7 @@ public class BookingService {
         String reason = request != null && StringUtils.hasText(request.reason())
                 ? request.reason().trim()
                 : "Cancelled by user";
-        Booking saved = cancelAndRecord(booking, reason);
+        Booking saved = cancelAndRecord(booking, reason, false);
         log.info("Booking {} cancelled by user {}", bookingId, userId);
         return toResponse(saved);
     }
@@ -160,18 +179,33 @@ public class BookingService {
             throw new BusinessException("This booking is already cancelled.");
         }
 
-        Booking saved = cancelAndRecord(booking, request.reason());
+        // A paid booking cancelled by the venue gets its money back. The gateway is
+        // simulated, so the refund is only the status; a real one would be called here.
+        boolean refunded = false;
+        if (booking.getStatus() == Booking.BookingStatus.CONFIRMED) {
+            Payment payment = paymentRepository.findByBookingId(bookingId)
+                    .filter(p -> p.getStatus() == Payment.PaymentStatus.SUCCESS)
+                    .orElse(null);
+            if (payment != null) {
+                payment.setStatus(Payment.PaymentStatus.REFUNDED);
+                paymentRepository.save(payment);
+                refunded = true;
+                log.info("Payment {} refunded for admin-cancelled booking {}", payment.getId(), bookingId);
+            }
+        }
+
+        Booking saved = cancelAndRecord(booking, request.reason(), refunded);
         log.info("Booking {} admin-cancelled", bookingId);
         return toResponse(saved);
     }
 
-    private Booking cancelAndRecord(Booking booking, String reason) {
+    private Booking cancelAndRecord(Booking booking, String reason, boolean refunded) {
         booking.setStatus(Booking.BookingStatus.CANCELLED);
         booking.setCancellationReason(reason);
 
         // The response needs the updated timestamp before the transaction commits.
         Booking saved = bookingRepository.saveAndFlush(booking);
-        events.record(saved, BookingEventType.BOOKING_CANCELLED);
+        events.record(saved, BookingEventType.BOOKING_CANCELLED, refunded);
         return saved;
     }
 
