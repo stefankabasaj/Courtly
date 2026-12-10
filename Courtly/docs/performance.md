@@ -1,0 +1,24 @@
+# Local performance checks
+
+Use the read-latency script to compare revisions under the same local conditions. It is not a capacity benchmark or a production SLA.
+
+Start the Compose environment using the [local setup guide](local-setup.md). Register and sign in with a synthetic user, then put the short-lived access token in the environment without adding it to Git:
+
+```bash
+read -rs COURTLY_ACCESS_TOKEN
+export COURTLY_ACCESS_TOKEN
+python3 scripts/local_performance.py --requests 120 --workers 4
+unset COURTLY_ACCESS_TOKEN
+```
+
+Run from `Courtly/`. The script targets only the loopback API on port 8080, refuses redirects, performs three warmup reads per route, and measures court listing, the current user's bookings and profile. It reports HTTP status counts, successful requests per second, and nearest-rank p50/p95/p99 latency for successful JSON responses. Any measured failure causes a nonzero exit code. No credentials or response bodies are included in the report.
+
+The JSON report is written to `target/local-performance.json`. Record the revision, CPU, RAM, Docker allocation, dataset size, concurrency and repeat count alongside any published result. Use the same synthetic dataset and settings for comparisons. A clean small dataset may substantially understate real workload latency.
+
+Run the aggregation tests independently:
+
+```bash
+python3 -m unittest discover -s scripts -p 'test_local_performance.py'
+```
+
+The existing [smoke test](review-guide.md) covers booking conflicts and consistency across API replicas. This script measures only reads, not booking writes or concurrent payment throughput. No measured latency results are claimed here.
