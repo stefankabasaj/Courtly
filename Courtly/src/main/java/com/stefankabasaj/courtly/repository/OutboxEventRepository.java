@@ -18,7 +18,7 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
     @Query(value = """
         SELECT * FROM courtly.outbox_events
         WHERE published_at IS NULL
-        ORDER BY created_at
+        ORDER BY created_at, id
         LIMIT :limit
         """, nativeQuery = true)
     List<OutboxEvent> findUnpublished(@Param("limit") int limit);
@@ -26,13 +26,11 @@ public interface OutboxEventRepository extends JpaRepository<OutboxEvent, UUID> 
     @Query("SELECT MIN(e.createdAt) FROM OutboxEvent e WHERE e.publishedAt IS NULL")
     Optional<LocalDateTime> oldestUnpublished();
 
-    // Postgres advisory lock, released when the transaction ends. only one
-    // instance publishes at a time, which keeps events in order (see OutboxPublisher)
+    // The transaction-scoped advisory lock serializes publishing batches across API instances.
     @Query(value = "SELECT pg_try_advisory_xact_lock(:key)", nativeQuery = true)
     boolean tryLock(@Param("key") long key);
 
-    // a bulk DELETE skips the persistence context - clear it so nothing in
-    // this transaction keeps seeing rows that are already gone
+    // Clear managed entities after bulk deletion so removed rows are not reused.
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("DELETE FROM OutboxEvent e WHERE e.publishedAt < :before")
     int deletePublishedBefore(@Param("before") LocalDateTime before);

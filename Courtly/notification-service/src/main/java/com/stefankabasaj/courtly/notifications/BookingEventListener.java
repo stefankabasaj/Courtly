@@ -52,9 +52,16 @@ public class BookingEventListener {
             recordNotification("unknown", "invalid");
             throw e;
         }
-        if (event.eventId() == null || event.type() == null) {
+        if (event == null || event.eventId() == null || event.type() == null || event.type().isBlank()) {
             recordNotification("unknown", "invalid");
-            throw new InvalidEventException("Event without eventId or type: " + payload);
+            throw new InvalidEventException("Booking event is missing its ID or type");
+        }
+
+        if (isEmailEvent(event.type()) && (event.bookingId() == null || event.userEmail() == null
+                || event.userEmail().isBlank() || event.courtName() == null || event.courtName().isBlank()
+                || event.startTime() == null || event.endTime() == null)) {
+            recordNotification(event.type(), "invalid");
+            throw new InvalidEventException("Booking event is missing email details");
         }
 
         // Correlate consumer logs with the API request that created the event.
@@ -91,11 +98,19 @@ public class BookingEventListener {
         }
         processedEvents.markSent(event.eventId());
         recordNotification(event.type(), "sent");
-        log.info("Emailed {} for booking {} ({})", notification.to(), event.bookingId(), event.type());
+        log.info("Sent notification for booking {} ({})", event.bookingId(), event.type());
     }
 
     private void recordNotification(String type, String result) {
-        metrics.counter("courtly.notifications", "type", type, "result", result).increment();
+        metrics.counter("courtly.notifications", "type", isEmailEvent(type) ? type : "unknown",
+                "result", result).increment();
+    }
+
+    private boolean isEmailEvent(String type) {
+        return switch (type) {
+            case "BOOKING_CREATED", "BOOKING_CONFIRMED", "BOOKING_CANCELLED", "BOOKING_EXPIRED" -> true;
+            default -> false;
+        };
     }
 
     private SimpleMailMessage toMessage(Email email) {
