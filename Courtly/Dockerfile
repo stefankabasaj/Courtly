@@ -1,5 +1,5 @@
 # Build with Maven already installed; the runtime needs only a JRE.
-FROM maven:3.9.6-eclipse-temurin-21 AS builder
+FROM maven:3.10.0-eclipse-temurin-27 AS builder
 WORKDIR /app
 
 # Copy wrapper and pom first so Docker caches the dependency layer
