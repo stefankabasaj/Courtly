@@ -116,6 +116,23 @@ class BookingEventListenerTest {
     }
 
     @Test
+    void nullJsonIsAnInvalidEvent() {
+        assertThatThrownBy(() -> listener.onBookingEvent("null"))
+                .isInstanceOf(InvalidEventException.class);
+        verifyNoInteractions(mailSender, processed);
+    }
+
+    @Test
+    void incompleteEmailEventIsRejectedWithoutExposingPayload() {
+        String incomplete = "{\"eventId\":\"" + eventId + "\",\"type\":\"BOOKING_CREATED\","
+                + "\"userEmail\":\"private@example.test\"}";
+        assertThatThrownBy(() -> listener.onBookingEvent(incomplete))
+                .isInstanceOf(InvalidEventException.class)
+                .hasMessageNotContaining("private@example.test");
+        verifyNoInteractions(mailSender, processed);
+    }
+
+    @Test
     @DisplayName("an event type with no email is acknowledged and skipped")
     void unknownType() throws Exception {
         when(processed.alreadySent(eventId)).thenReturn(false);
@@ -123,5 +140,7 @@ class BookingEventListenerTest {
         listener.onBookingEvent(payload("BOOKING_MOVED"));
 
         verifyNoInteractions(mailSender);
+        assertThat(metrics.counter("courtly.notifications", "type", "unknown", "result", "ignored").count())
+                .isEqualTo(1.0);
     }
 }

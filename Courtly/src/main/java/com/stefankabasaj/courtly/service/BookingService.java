@@ -153,7 +153,7 @@ public class BookingService {
 
     @Transactional
     public BookingResponse adminCancelBooking(UUID bookingId, AdminCancelRequest request) {
-        log.info("Admin cancelling booking {} reason='{}'", bookingId, request.reason());
+        log.info("Admin cancelling booking {}", bookingId);
         Booking booking = findOrThrow(bookingId);
 
         if (booking.getStatus() == Booking.BookingStatus.CANCELLED) {

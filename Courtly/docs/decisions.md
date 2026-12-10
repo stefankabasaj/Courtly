@@ -102,15 +102,15 @@ The grid is built from one query for the whole day. A slot is taken if any PENDI
 
 The booking row lock and payment constraint protect stored payment state. An `Idempotency-Key` adds response replay: a client that times out can retry the same request and receive its completed result rather than making another payment attempt. Payments here are simulated; integrating a real provider would also require provider-side idempotency and reconciliation.
 
-`IdempotencyService` keeps it in Redis, per user. The key is claimed with `SET NX` before the payment runs, so two copies arriving together can't both run - the second gets 409 "still being processed". The claim expires after a minute, so a crash mid-request doesn't lock the key for a day; the finished result is kept for 24 hours. If the payment throws, the transaction rolled back and the claim is dropped, so the same key can be retried. A key sent again with a different booking is refused rather than replayed, because that's a bug in the client that replaying would hide.
+The key is scoped to the payer and claimed in Redis using `SET NX`. Concurrent duplicates receive 409 while the claim is active; a different fingerprint is rejected. The claim expires after one minute and completed responses are retained for 24 hours. Each claim has a unique owner. Atomic compare-and-set and compare-and-delete scripts prevent a worker whose lease expired from overwriting or deleting a successor's response.
 
-One gap, on purpose: if the app dies after the payment commits but before the result reaches Redis, the claim expires and a retry runs the payment again. That retry finds the booking already CONFIRMED and is refused, so nobody is charged twice - the client just gets an error instead of the original answer.
+The lease does not guarantee that a slow operation runs only once. The database booking lock remains the authority for simulated payment state. If the process dies after committing a successful payment but before caching its result, a retry may find a confirmed booking rather than receive the original response. A real provider would require its own idempotency and reconciliation.
 
 ## Monitoring
 
-The question monitoring has to answer is "is it working for players right now", so besides the usual request rates and latencies there are counters for the things that matter here: bookings by what happened to them, payments by result, logins by result, and emails by result. Bookings are counted in `BookingEventRecorder` - every state change already goes through it, so one counter covers them all.
+The question monitoring has to answer is "is it working for players right now", so besides the usual request rates and latencies there are counters for the things that matter here: bookings by what happened to them, payments by result, logins by result, and emails by result. The booking and payment counters are incremented inside application transactions, so a later rollback can leave an attempted transition counted. They are operational signals, not financial or booking reconciliation totals.
 
-The most useful single number is `courtly_outbox_oldest_unsent_age_seconds`: how long the oldest booking event has been waiting to go to Kafka. Normally a second or two. If it climbs, emails have stopped, whatever the reason (Kafka down, publisher stuck), and nothing else would show it - the API keeps answering 200 the whole time.
+The most useful single number is `courtly_outbox_oldest_unsent_age_seconds`: how long the oldest booking event has been waiting to go to Kafka. Normally a second or two. A rising value indicates a publishing backlog; Kafka or the outbox publisher may be unhealthy even while HTTP requests succeed. It does not by itself establish whether all email delivery has stopped.
 
 Prometheus finds the API replicas through Docker's DNS, so scaling up needs no config change. The alert rules (`monitoring/alerts.yml`) are about symptoms players would notice - instance down, emails stuck or failing, 5xx rate, slow responses - plus a brute-force signal from blocked logins. Locally there's no Alertmanager; the rules show in Prometheus' Alerts tab. In production it would route them to email or Slack.
 
@@ -145,9 +145,9 @@ The tricky part is getting the event out reliably. Sending to Kafka straight fro
 
 That's at-least-once: a crash between the ack and the mark sends the event again. The notification service remembers sent event ids in Redis and skips repeats. It checks, sends, then marks - a crash in the middle means one duplicate email rather than a lost one.
 
-Ordering: a PostgreSQL advisory lock prevents two API instances from publishing batches at the same time. Events are read by creation time and keyed by booking ID so Kafka keeps a booking's events in the same partition. This preserves the publisher's send order, not a strict aggregate sequence across equal timestamps, clock skew or redelivery.
+Ordering: a PostgreSQL advisory lock prevents two API instances from publishing batches at the same time. Events are read by creation time with an ID tie-breaker and keyed by booking ID so Kafka keeps a booking's events in the same partition. This preserves the publisher's send order, not a strict aggregate sequence across equal timestamps, clock skew or redelivery.
 
-Failures on the consumer side: a send that fails (mail server down) is retried 3 times, then parked in `courtly.booking-events.DLT` so it doesn't block everything behind it. Broken JSON skips the retries. Unknown event types are ignored, so the API can add one before the notification service knows about it.
+Failures on the consumer side: a send that fails (mail server down) is retried 3 times, then parked in `courtly.booking-events.DLT` so it doesn't block everything behind it. Malformed JSON and known email events missing required details skip the retries. Unknown event types are ignored, so the API can add one before the notification service knows about it.
 
 One thing that bit me: Kafka's auto-create. The notification service started first, subscribed to a topic that didn't exist yet, and Kafka created it with 1 partition. The API then asked for 3 and got them, but the consumer only knew about partition 0 - events keyed onto the other two never arrived. Auto-create is off now, and both services declare the topic the same way.
 
