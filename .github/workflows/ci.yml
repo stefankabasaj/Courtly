@@ -4,6 +4,7 @@ name: CI
 # the repo root's .github/workflows - hence working-directory below.
 
 on:
+  workflow_call:
   push:
     branches: [ main, develop ]
   pull_request:
