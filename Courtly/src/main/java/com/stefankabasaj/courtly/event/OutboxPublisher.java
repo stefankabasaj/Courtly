@@ -16,16 +16,16 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Moves outbox rows to Kafka.
+ * Publishes pending outbox events to Kafka.
  *
- * At-least-once: a row is marked published only after Kafka acked it. If the
- * app dies between the ack and the commit, the row goes out again on the
- * next run - so consumers dedupe on eventId.
+ * A row is marked published after the broker acknowledges it. A crash
+ * before the database commit can cause redelivery, so consumers deduplicate
+ * by event ID.
  *
- * Only one instance publishes at a time (advisory lock). With two instances
- * each grabbing a batch, BOOKING_CONFIRMED could reach Kafka before the
- * BOOKING_CREATED it follows. One publisher sending oldest-first, keyed by
- * booking id, keeps every booking's events in order.
+ * A transaction-scoped advisory lock prevents concurrent publishing batches.
+ * Events are read by creation time and keyed by booking ID. This preserves
+ * the send order within a batch, not a strict sequence across clock skew
+ * or equal timestamps.
  */
 @Slf4j
 @Component
@@ -59,7 +59,7 @@ public class OutboxPublisher {
                 if (e instanceof InterruptedException) {
                     Thread.currentThread().interrupt();
                 }
-                // Leave later events pending so they cannot overtake the failed event.
+                // Stop this batch on failure; the remaining events stay pending.
                 log.warn("Kafka send failed for event {} ({}), retrying next run: {}",
                         event.getId(), event.getEventType(), e.getMessage());
                 return;
