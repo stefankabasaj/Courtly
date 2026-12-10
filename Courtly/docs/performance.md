@@ -24,3 +24,15 @@ python3 -m unittest discover -s scripts -p 'test_local_performance.py'
 The existing [smoke test](review-guide.md) covers booking conflicts and consistency across API replicas. This script measures only reads, not booking writes or concurrent payment throughput. CI runs a smaller 30-request-per-route sample against its throwaway stack and retains the JSON report as an artifact when the benchmark runs. ### Baseline measurement
 
 The [December 10 CI run](https://github.com/stefankabasaj/Courtly/actions/runs/48452334447) at `0d291f0` (Spring Boot 3.5) used four workers, a fresh synthetic dataset and 30 measured reads per endpoint. All 90 requests succeeded. P95 latency was 43.54 ms for `/courts`, 41.62 ms for `/bookings/my` and 40.26 ms for `/users/me`. This is a small smoke-test baseline, not a production throughput claim. Repeat on the current revision before comparing framework versions.
+
+### Spring Boot 4 smoke measurement
+
+The [CI run on December 10](https://github.com/stefankabasaj/Courtly/actions/runs/48562530104) at `8169a95` used the same four-worker, 30-read-per-route configuration. All 90 requests succeeded.
+
+| Route | P50 (ms) | P95 (ms) | P99 (ms) |
+| --- | ---: | ---: | ---: |
+| `/courts` | 31.34 | 49.85 | 52.76 |
+| `/bookings/my` | 19.33 | 32.55 | 38.10 |
+| `/users/me` | 20.66 | 38.25 | 43.37 |
+
+These isolated CI samples use different runner instances and a small dataset. They do not establish a framework speedup or production capacity.
