@@ -79,7 +79,11 @@ For the full local stack:
 
 The smoke test checks authentication, concurrent bookings, payments and booking emails. It creates a temporary Compose stack and removes its containers and volumes on exit. Check the [script](./Courtly/scripts/smoke-test.sh) for prerequisites and required ports.
 
-[GitHub Actions](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml) runs both test suites, builds the API JAR and Docker image, and runs the smoke test.
+[GitHub Actions](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml) runs both test suites, builds the API and Docker image, and runs the smoke test. The `coverage-reports` artifact contains separate JaCoCo reports for the API and notification service.
+
+To generate coverage locally, run `./mvnw -Pcoverage verify` in `Courtly/` and in `Courtly/notification-service/`. Reports are under each module's `target/site/jacoco/`. Coverage is measured, not used as an arbitrary quality threshold.
+
+The [dependency scan](https://github.com/stefankabasaj/Courtly/actions/workflows/dependency-security.yml) checks known advisories. The [container release workflow](https://github.com/stefankabasaj/Courtly/actions/workflows/container-release.yml) requires successful CI and security checks before publishing commit-tagged images to GitHub Container Registry. Publishing images does not deploy a server.
 
 ## Repository layout
 
