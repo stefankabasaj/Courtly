@@ -2,11 +2,11 @@
 
 [![CI](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml/badge.svg)](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml)
 
-I built Courtly, a tennis court booking API, because competitive tennis gave me a domain I knew well. Players can check availability, book a court, and cancel a reservation. PostgreSQL prevents overlapping bookings on the same court even when requests reach different API instances.
+Courtly is a tennis court booking API based on a domain I know from competitive tennis. Players can check availability, book a court, and cancel a reservation. PostgreSQL prevents overlapping bookings on the same court even when requests reach different API instances.
 
 Built with Java 21, Spring Boot 3.5, and PostgreSQL 16. Payments are simulated, local booking emails go to Mailpit, and bookings use one venue timezone.
 
-[Review guide](./Courtly/docs/review-guide.md) · [Local setup](./Courtly/docs/local-setup.md) · [Design notes](./Courtly/docs/decisions.md) · [Application docs](./Courtly/README.md) · [Postman collection](./Courtly/Courtly-API.postman_collection.json)
+[Architecture](./Courtly/docs/architecture.md) · [Review guide](./Courtly/docs/review-guide.md) · [Local setup](./Courtly/docs/local-setup.md) · [Design notes](./Courtly/docs/decisions.md) · [Application docs](./Courtly/README.md) · [Postman collection](./Courtly/Courtly-API.postman_collection.json)
 
 ## What it handles
 
@@ -19,6 +19,8 @@ Built with Java 21, Spring Boot 3.5, and PostgreSQL 16. Payments are simulated, 
 - Redis-backed login rate limits.
 
 ## How it fits together
+
+See the [architecture diagrams](./Courtly/docs/architecture.md) for the runtime components and reservation event flow.
 
 The local Docker Compose stack runs two API replicas behind nginx. PostgreSQL stores the application data. Redis handles login limits and payment idempotency.
 
