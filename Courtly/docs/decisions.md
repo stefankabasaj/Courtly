@@ -145,7 +145,7 @@ The tricky part is getting the event out reliably. Sending to Kafka straight fro
 
 That's at-least-once: a crash between the ack and the mark sends the event again. The notification service remembers sent event ids in Redis and skips repeats. It checks, sends, then marks - a crash in the middle means one duplicate email rather than a lost one.
 
-Ordering: with two API instances, each publishing its own batch, a booking's CONFIRMED could overtake its CREATED. A Postgres advisory lock lets only one instance publish at a time, oldest first, and events are keyed by booking id, so each booking's events stay in one partition, in order.
+Ordering: a PostgreSQL advisory lock prevents two API instances from publishing batches at the same time. Events are read by creation time and keyed by booking ID so Kafka keeps a booking's events in the same partition. This preserves the publisher's send order, not a strict aggregate sequence across equal timestamps, clock skew or redelivery.
 
 Failures on the consumer side: a send that fails (mail server down) is retried 3 times, then parked in `courtly.booking-events.DLT` so it doesn't block everything behind it. Broken JSON skips the retries. Unknown event types are ignored, so the API can add one before the notification service knows about it.
 
