@@ -111,8 +111,15 @@ if [ ! -f .env ]; then
     touch .env
 fi
 
-echo "Starting postgres + app..."
-"${COMPOSE[@]}" up -d --build
+echo "Building application images..."
+for attempt in 1 2 3; do
+    if "${COMPOSE[@]}" build; then break; fi
+    [ "$attempt" -lt 3 ] || fail "Compose build failed after three attempts"
+    sleep "$((attempt * 15))"
+done
+
+echo "Starting the Compose stack..."
+"${COMPOSE[@]}" up -d --no-build
 
 echo "Waiting for the app to be healthy..."
 for i in $(seq 1 60); do
