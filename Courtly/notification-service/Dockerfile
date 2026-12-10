@@ -8,7 +8,7 @@ RUN mvn dependency:go-offline -B --no-transfer-progress
 COPY src ./src
 RUN mvn clean package -DskipTests -B --no-transfer-progress
 
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:25-jre-alpine AS runtime
 
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 WORKDIR /app
