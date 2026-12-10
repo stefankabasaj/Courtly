@@ -97,3 +97,5 @@ The [dependency scan](https://github.com/stefankabasaj/Courtly/actions/workflows
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md) | Contribution guidelines |
 
 [Stefan Kabasaj](https://github.com/stefankabasaj) · [Website](https://stefankabasaj.me)
+
+For reproducible read-latency measurements, see the [local performance guide](Courtly/docs/performance.md).

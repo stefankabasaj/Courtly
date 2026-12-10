@@ -29,6 +29,9 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Test performance report aggregation
+        run: python3 -m unittest discover -s scripts -p 'test_local_performance.py'
+
       - name: Set up Java 21
         uses: actions/setup-java@v6
         with:
@@ -93,4 +96,15 @@ jobs:
       # the whole docker compose stack: real PostgreSQL migrations, Redis, Kafka,
       # both app replicas behind nginx, and the emails in Mailpit
       - name: Run smoke test
+        env:
+          COURTLY_PERFORMANCE_SMOKE: 'true'
         run: ./scripts/smoke-test.sh
+
+      - name: Upload local read latency report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: local-performance
+          path: Courtly/target/local-performance.json
+          if-no-files-found: ignore
+          retention-days: 14

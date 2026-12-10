@@ -178,6 +178,10 @@ USER_TOKEN=$(jq -r .token <<<"$RESPONSE")
 expect 200 "GET /users/me" "$BASE/users/me" -H "Authorization: Bearer $USER_TOKEN"
 [ "$(jq -r .email <<<"$RESPONSE")" = "$EMAIL" ] || fail "/users/me returned someone else"
 
+if [ "${COURTLY_PERFORMANCE_SMOKE:-false}" = true ]; then
+    COURTLY_ACCESS_TOKEN="$USER_TOKEN" python3 scripts/local_performance.py --requests 30 --workers 4
+fi
+
 expect 403 "user cannot create courts" -X POST "$BASE/courts" \
     -H "Authorization: Bearer $USER_TOKEN" -H 'Content-Type: application/json' \
     -d '{"name":"Nope","surface":"CLAY","pricePerHour":10}'
