@@ -6,7 +6,7 @@ Courtly is a tennis court booking API based on a domain I know from competitive 
 
 Built with Java 21, Spring Boot 3.5, and PostgreSQL 16. Payments are simulated, local booking emails go to Mailpit, and bookings use one venue timezone.
 
-[Architecture](./Courtly/docs/architecture.md) · [Review guide](./Courtly/docs/review-guide.md) · [Local setup](./Courtly/docs/local-setup.md) · [Design notes](./Courtly/docs/decisions.md) · [Application docs](./Courtly/README.md) · [Postman collection](./Courtly/Courtly-API.postman_collection.json)
+[Architecture](./Courtly/docs/architecture.md) · [Review guide](./Courtly/docs/review-guide.md) · [Local setup](./Courtly/docs/local-setup.md) · [Deployment notes](./Courtly/docs/deployment.md) · [Design notes](./Courtly/docs/decisions.md) · [Application docs](./Courtly/README.md) · [Postman collection](./Courtly/Courtly-API.postman_collection.json)
 
 ## What it handles
 
