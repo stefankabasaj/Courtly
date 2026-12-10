@@ -14,8 +14,19 @@ jobs:
     if: ${{ startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' }}
     uses: ./.github/workflows/ci.yml
 
-  publish:
+  security:
     needs: verify
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable.yml@6bc832ee85d316ab9aeccf71929026841bd0e1ee
+    with:
+      upload-sarif: true
+      fail-on-vuln: true
+
+  publish:
+    needs: [verify, security]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
