@@ -6,9 +6,12 @@ import com.stefankabasaj.courtly.exception.BusinessException;
 import com.stefankabasaj.courtly.exception.ConflictException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.List;
+import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
@@ -27,12 +30,24 @@ public class IdempotencyService {
 
     private static final Pattern VALID_KEY = Pattern.compile("[A-Za-z0-9_-]{8,100}");
 
+    // A worker may finish after its claim expires. Only the current owner may mutate the key.
+    private static final DefaultRedisScript<Long> COMPLETE = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+            redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3])
+            return 1
+            """, Long.class);
+
+    private static final DefaultRedisScript<Long> RELEASE = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
+            return redis.call('DEL', KEYS[1])
+            """, Long.class);
+
     private final StringRedisTemplate redis;
     private final ObjectMapper objectMapper;
 
     public record Outcome<T>(T result, boolean replayed) {}
 
-    record Entry(String fingerprint, String result) {
+    record Entry(String fingerprint, String result, String owner) {
         boolean isCompleted() {
             return result != null;
         }
@@ -48,8 +63,8 @@ public class IdempotencyService {
         }
         String redisKey = KEY_PREFIX + scope + ":" + key;
 
-        Boolean claimed = redis.opsForValue().setIfAbsent(
-                redisKey, toJson(new Entry(fingerprint, null)), IN_PROGRESS_TTL);
+        String claim = toJson(new Entry(fingerprint, null, UUID.randomUUID().toString()));
+        Boolean claimed = redis.opsForValue().setIfAbsent(redisKey, claim, IN_PROGRESS_TTL);
         if (!Boolean.TRUE.equals(claimed)) {
             return replay(redisKey, fingerprint, type);
         }
@@ -58,11 +73,16 @@ public class IdempotencyService {
         try {
             result = action.get();
         } catch (RuntimeException e) {
-            // Release the claim when the action fails so the caller can retry.
-            redis.delete(redisKey);
+            // Do not delete a successor\'s claim, or hide the original application failure.
+            try {
+                redis.execute(RELEASE, List.of(redisKey), claim);
+            } catch (RuntimeException cleanupFailure) {
+                e.addSuppressed(cleanupFailure);
+            }
             throw e;
         }
-        redis.opsForValue().set(redisKey, toJson(new Entry(fingerprint, toJson(result))), RESULT_TTL);
+        redis.execute(COMPLETE, List.of(redisKey), claim,
+                toJson(new Entry(fingerprint, toJson(result), null)), Long.toString(RESULT_TTL.toMillis()));
         return new Outcome<>(result, false);
     }
 

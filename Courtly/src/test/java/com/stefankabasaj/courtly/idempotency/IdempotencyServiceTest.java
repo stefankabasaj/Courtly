@@ -147,6 +147,40 @@ class IdempotencyServiceTest {
     }
 
     @Test
+    void expiredOwnerCannotOverwriteSuccessorResponse() {
+        String key = "key-aaaaaaaa";
+        String redisKey = IdempotencyService.KEY_PREFIX + "payment:user-1:" + key;
+        var first = service.execute("payment:user-1", key, "booking-1:CARD", Result.class, () -> {
+            // Simulate expiry without sleeping. The next request acquires a new lease.
+            redis.expire(redisKey, Duration.ZERO);
+            pay(key, "booking-1:CARD");
+            return new Result("original", "SUCCESS");
+        });
+
+        assertThat(first.result().id()).isEqualTo("original");
+        var replay = pay(key, "booking-1:CARD");
+        assertThat(replay.replayed()).isTrue();
+        assertThat(replay.result().id()).isEqualTo("pay-1");
+        assertThat(runs.get()).isEqualTo(1);
+    }
+
+    @Test
+    void expiredOwnerCannotDeleteSuccessorResponse() {
+        String key = "key-aaaaaaaa";
+        String redisKey = IdempotencyService.KEY_PREFIX + "payment:user-1:" + key;
+        assertThatThrownBy(() -> service.execute("payment:user-1", key, "booking-1:CARD", Result.class, () -> {
+            redis.expire(redisKey, Duration.ZERO);
+            pay(key, "booking-1:CARD");
+            throw new IllegalStateException("original action failed");
+        })).hasMessage("original action failed");
+
+        var replay = pay(key, "booking-1:CARD");
+        assertThat(replay.replayed()).isTrue();
+        assertThat(replay.result().id()).isEqualTo("pay-1");
+        assertThat(runs.get()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("malformed keys are rejected")
     void invalidKey() {
         assertThatThrownBy(() -> pay("short", "booking-1:CARD")).isInstanceOf(BusinessException.class);
