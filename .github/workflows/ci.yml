@@ -40,11 +40,11 @@ jobs:
             Courtly/notification-service/pom.xml
 
       - name: Test and package API with coverage
-        run: ./mvnw -Pcoverage verify -B --no-transfer-progress
+        run: mvn -Pcoverage verify -B --no-transfer-progress
 
       - name: Test notification service with coverage
         working-directory: Courtly/notification-service
-        run: ./mvnw -Pcoverage verify -B --no-transfer-progress
+        run: mvn -Pcoverage verify -B --no-transfer-progress
 
       - name: Verify coverage reports exist
         run: |
