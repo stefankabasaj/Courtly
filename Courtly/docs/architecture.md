@@ -1,5 +1,7 @@
 # Architecture
 
+[Database model](database.md) · relational schema and constraints.
+
 Courtly is a reservation API with a separate email notification service. The Docker Compose environment runs two API replicas to exercise coordination across processes, not to claim production availability.
 
 ## Runtime components
