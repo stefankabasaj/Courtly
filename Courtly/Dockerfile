@@ -1,17 +1,14 @@
-# Two-stage build: builder has the JDK + Maven, runtime only the JRE.
-# Cuts the final image size from ~600MB to ~200MB.
-
-FROM eclipse-temurin:21-jdk-alpine AS builder
+# Build with Maven already installed; the runtime needs only a JRE.
+FROM maven:3.9.6-eclipse-temurin-21 AS builder
 WORKDIR /app
 
 # Copy wrapper and pom first so Docker caches the dependency layer
-COPY .mvn/ .mvn/
-COPY mvnw pom.xml ./
-RUN chmod +x mvnw && ./mvnw dependency:go-offline -B --no-transfer-progress
+COPY pom.xml ./
+RUN mvn dependency:go-offline -B --no-transfer-progress
 
 # Source goes after deps -- only this layer rebuilds when code changes
 COPY src ./src
-RUN ./mvnw clean package -DskipTests -B --no-transfer-progress
+RUN mvn clean package -DskipTests -B --no-transfer-progress
 
 # Runtime stage
 FROM eclipse-temurin:21-jre-alpine AS runtime
@@ -34,7 +31,5 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
     CMD wget -qO- http://localhost:8080/api/v1/health || exit 1
 
-# exec so java replaces the shell and gets SIGTERM from `docker stop` -
-# otherwise the shell swallows it and Docker kills the app after 10s instead
-# of letting Spring shut down cleanly
+# Replace the shell so the JVM receives termination signals.
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
