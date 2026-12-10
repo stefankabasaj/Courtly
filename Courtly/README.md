@@ -1,6 +1,6 @@
 # Courtly
 
-REST API for managing tennis court reservations. Java 21, Spring Boot 3.5, PostgreSQL.
+REST API for managing tennis court reservations. Java 21, Spring Boot 4.1, PostgreSQL.
 
 Users register, log in, browse courts, book a slot, and pay. Admins manage courts and can see all bookings.
 
@@ -25,7 +25,7 @@ For setup options, see the [local setup guide](docs/local-setup.md). For a guide
 
 ## Stack
 
-- Java 21, Spring Boot 3.5
+- Java 21, Spring Boot 4.1
 - Spring Security with JWT (HMAC, signed with `JWT_SECRET`)
 - Spring Data JPA + Hibernate
 - PostgreSQL 16, Flyway migrations
