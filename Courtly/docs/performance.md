@@ -21,4 +21,6 @@ Run the aggregation tests independently:
 python3 -m unittest discover -s scripts -p 'test_local_performance.py'
 ```
 
-The existing [smoke test](review-guide.md) covers booking conflicts and consistency across API replicas. This script measures only reads, not booking writes or concurrent payment throughput. CI runs a smaller 30-request-per-route sample against its throwaway stack and retains the JSON report as an artifact when the benchmark runs. No measured latency results are claimed here.
+The existing [smoke test](review-guide.md) covers booking conflicts and consistency across API replicas. This script measures only reads, not booking writes or concurrent payment throughput. CI runs a smaller 30-request-per-route sample against its throwaway stack and retains the JSON report as an artifact when the benchmark runs. ### Baseline measurement
+
+The [December 10 CI run](https://github.com/stefankabasaj/Courtly/actions/runs/48452334447) at `0d291f0` (Spring Boot 3.5) used four workers, a fresh synthetic dataset and 30 measured reads per endpoint. All 90 requests succeeded. P95 latency was 43.54 ms for `/courts`, 41.62 ms for `/bookings/my` and 40.26 ms for `/users/me`. This is a small smoke-test baseline, not a production throughput claim. Repeat on the current revision before comparing framework versions.

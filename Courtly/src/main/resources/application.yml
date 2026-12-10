@@ -61,7 +61,10 @@ spring:
       pool:
         size: 2
 
-  jackson:
+  http:
+    converters:
+      preferred-json-mapper: jackson2
+  jackson2:
     serialization:
       write-dates-as-timestamps: false
     default-property-inclusion: non_null
