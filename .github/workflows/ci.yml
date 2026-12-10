@@ -96,4 +96,15 @@ jobs:
       # the whole docker compose stack: real PostgreSQL migrations, Redis, Kafka,
       # both app replicas behind nginx, and the emails in Mailpit
       - name: Run smoke test
+        env:
+          COURTLY_PERFORMANCE_SMOKE: 'true'
         run: ./scripts/smoke-test.sh
+
+      - name: Upload local read latency report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: local-performance
+          path: Courtly/target/local-performance.json
+          if-no-files-found: ignore
+          retention-days: 14

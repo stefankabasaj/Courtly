@@ -8,7 +8,7 @@ import os
 from pathlib import Path
 import time
 from urllib.error import HTTPError, URLError
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 BASE_URL = "http://127.0.0.1:8080/api/v1"
 ROUTES = ("/courts", "/bookings/my", "/users/me")
@@ -32,7 +32,7 @@ def measure(route, token):
             "Authorization": "Bearer " + token,
             "Accept": "application/json",
         })
-        with build_opener(NoRedirect()).open(req, timeout=10) as response:
+        with build_opener(ProxyHandler({}), NoRedirect()).open(req, timeout=10) as response:
             status = response.status
             json.load(response)
     except HTTPError as exc:
