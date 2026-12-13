@@ -28,7 +28,7 @@ import java.util.List;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-// registered here rather than in the application configuration, so tests that @Import this class get it too
+// Keep CORS properties available to tests importing this configuration directly.
 @EnableConfigurationProperties(CorsProperties.class)
 @RequiredArgsConstructor
 public class SecurityConfig {
@@ -38,14 +38,13 @@ public class SecurityConfig {
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http, ObjectMapper objectMapper) throws Exception {
-        var errorHandler = new ApiSecurityErrorHandler(objectMapper);
+        ApiSecurityErrorHandler errorHandler = new ApiSecurityErrorHandler(objectMapper);
 
         return http
-                // JWT lives in the Authorization header, not a cookie, so CSRF doesn't apply
+                // Authentication uses bearer headers rather than cookies.
                 .csrf(AbstractHttpConfigurer::disable)
 
-                // off unless CORS_ALLOWED_ORIGINS is set. behind one domain (nginx, or the
-                // frontend proxying /api) the browser never makes a cross-origin call
+                // Same-origin deployments do not need CORS.
                 .cors(cors -> {
                     if (corsProperties.enabled()) {
                         cors.configurationSource(corsSource());
@@ -54,7 +53,6 @@ public class SecurityConfig {
                     }
                 })
 
-                // fully stateless - no HttpSession, so any instance can serve any request
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 
                 .headers(headers -> headers
@@ -73,13 +71,12 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/auth/**").permitAll()
                         .requestMatchers("/api/v1/health").permitAll()
                         .requestMatchers("/actuator/health/**", "/actuator/info").permitAll()
-                        // Prometheus scrapes the instances directly inside the Docker network;
-                        // nginx doesn't pass this path through, so it isn't public
+                        // nginx blocks external access to the internal Prometheus endpoint.
                         .requestMatchers("/actuator/prometheus").permitAll()
                         .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/courts/**").authenticated()
                         .requestMatchers(HttpMethod.POST, "/api/v1/courts/**").hasRole("ADMIN")
-                        .requestMatchers(HttpMethod.PUT,  "/api/v1/courts/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/courts/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PATCH, "/api/v1/courts/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/courts/**").hasRole("ADMIN")
                         .anyRequest().authenticated()
@@ -93,14 +90,11 @@ public class SecurityConfig {
         config.setAllowedOrigins(corsProperties.allowedOrigins());
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Idempotency-Key"));
-        // headers the frontend may want to read: when to retry a 429, whether a payment was
-        // a replay, and the request id to quote when something goes wrong
         config.setExposedHeaders(List.of("Retry-After", "Idempotent-Replayed", "X-Request-Id"));
-        // the token goes in a header, never a cookie, so no credentials mode
         config.setAllowCredentials(false);
         config.setMaxAge(Duration.ofHours(1));
 
-        var source = new UrlBasedCorsConfigurationSource();
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/api/**", config);
         return source;
     }
