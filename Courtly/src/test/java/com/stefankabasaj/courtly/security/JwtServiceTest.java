@@ -1,8 +1,11 @@
 package com.stefankabasaj.courtly.security;
 
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
@@ -51,6 +54,27 @@ class JwtServiceTest {
     void garbage() {
         assertThat(jwtService.parseToken("not.a.jwt")).isEmpty();
         assertThat(jwtService.parseToken("")).isEmpty();
+    }
+
+    @Test
+    void rejectsSignedTokenWithoutExpiration() {
+        String token = Jwts.builder()
+                .subject("player@example.com")
+                .claim("userId", UUID.randomUUID().toString())
+                .claim("role", "USER")
+                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
+                .compact();
+
+        assertThat(jwtService.parseToken(token)).isEmpty();
+    }
+
+    @Test
+    void rejectsUnsupportedRoleAndMissingSubject() {
+        UUID id = UUID.randomUUID();
+        assertThat(jwtService.parseToken(jwtService.issueToken(id, "player@example.com", "UNKNOWN").token()))
+                .isEmpty();
+        assertThat(jwtService.parseToken(jwtService.issueToken(id, null, "USER").token()))
+                .isEmpty();
     }
 
     @Test

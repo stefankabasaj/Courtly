@@ -42,7 +42,6 @@ public class AuthService {
     @Transactional
     public UserResponse register(RegisterRequest request) {
         String email = normalizeEmail(request.email());
-        log.info("Registering user email={}", email);
 
         if (userRepository.existsByEmail(email)) {
             throw new ConflictException("An account with this email already exists.");
@@ -63,7 +62,6 @@ public class AuthService {
     @Transactional(readOnly = true)
     public AuthResponse login(LoginRequest request, String clientIp) {
         String email = normalizeEmail(request.email());
-        log.debug("Login attempt email={} ip={}", email, clientIp);
 
         // Reject blocked attempts before the database lookup and password hash check.
         try {

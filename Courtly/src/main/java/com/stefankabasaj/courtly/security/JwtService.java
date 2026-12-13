@@ -64,8 +64,9 @@ public class JwtService {
 
             String userId = claims.get(CLAIM_USER_ID, String.class);
             String role = claims.get(CLAIM_ROLE, String.class);
-            if (userId == null || role == null) {
-                log.warn("JWT rejected: missing userId or role claim");
+            if (userId == null || claims.getSubject() == null || claims.getSubject().isBlank()
+                    || claims.getExpiration() == null || !("USER".equals(role) || "ADMIN".equals(role))) {
+                log.warn("JWT rejected: missing or invalid required claims");
                 return Optional.empty();
             }
 
