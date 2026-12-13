@@ -20,21 +20,21 @@ import java.util.UUID;
 public class JwtService {
 
     private static final String CLAIM_USER_ID = "userId";
-    private static final String CLAIM_ROLE    = "role";
+    private static final String CLAIM_ROLE = "role";
 
     private final SecretKey secretKey;
-    private final long      expirationMs;
+    private final long expirationMs;
 
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
             @Value("${app.jwt.expiration-ms}") long expirationMs
     ) {
-        this.secretKey    = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
         this.expirationMs = expirationMs;
     }
 
     public IssuedToken issueToken(UUID userId, String email, String role) {
-        Instant now    = Instant.now();
+        Instant now = Instant.now();
         Instant expiry = now.plusMillis(expirationMs);
 
         String token = Jwts.builder()
@@ -46,14 +46,13 @@ public class JwtService {
                 .signWith(secretKey)
                 .compact();
 
-        // JWT expiry has whole-second precision - report what's actually in the token
+        // Match the token's whole-second expiration timestamp.
         return new IssuedToken(token, Instant.ofEpochSecond(expiry.getEpochSecond()));
     }
 
     /**
-     * Verifies the signature and expiry, and returns the user the token was issued for.
-     * Empty for anything that isn't a valid token of ours - bad signature, expired,
-     * malformed, or missing the claims we rely on. Parses the token once.
+     * Verifies a signed token and returns its authenticated principal.
+     * Invalid, expired or incomplete tokens return an empty result.
      */
     public Optional<AuthenticatedUser> parseToken(String token) {
         try {
@@ -64,7 +63,7 @@ public class JwtService {
                     .getPayload();
 
             String userId = claims.get(CLAIM_USER_ID, String.class);
-            String role   = claims.get(CLAIM_ROLE, String.class);
+            String role = claims.get(CLAIM_ROLE, String.class);
             if (userId == null || role == null) {
                 log.warn("JWT rejected: missing userId or role claim");
                 return Optional.empty();
@@ -73,7 +72,7 @@ public class JwtService {
             return Optional.of(new AuthenticatedUser(
                     UUID.fromString(userId), claims.getSubject(), role));
         } catch (JwtException | IllegalArgumentException e) {
-            log.warn("JWT rejected: {}", e.getMessage());
+            log.warn("JWT rejected: {}", e.getClass().getSimpleName());
             return Optional.empty();
         }
     }
