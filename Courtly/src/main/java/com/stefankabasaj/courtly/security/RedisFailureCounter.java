@@ -20,11 +20,10 @@ public class RedisFailureCounter implements FailureCounter {
 
     static final String KEY_PREFIX = "courtly:login-failures:";
 
-    // INCR and PEXPIRE in one step. done separately, a crash between the two
-    // would leave a counter that never expires - a permanent lockout
+    // Set expiry atomically with the first increment and repair counters without a TTL.
     private static final RedisScript<Long> INCREMENT = RedisScript.of("""
             local count = redis.call('INCR', KEYS[1])
-            if count == 1 then
+            if count == 1 or redis.call('PTTL', KEYS[1]) < 0 then
                 redis.call('PEXPIRE', KEYS[1], ARGV[1])
             end
             return count

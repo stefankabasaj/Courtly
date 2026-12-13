@@ -36,7 +36,7 @@ public class LoginAttemptService {
                 secondsBlocked(ipKey(ip), limits.maxFailuresPerIp()));
 
         if (retryAfter > 0) {
-            log.warn("Login blocked email={} ip={} retryAfter={}s", email, ip, retryAfter);
+            log.warn("Login blocked retryAfter={}s", retryAfter);
             throw new TooManyRequestsException(
                     "Too many failed login attempts. Try again in " + minutes(retryAfter) + ".",
                     retryAfter);
@@ -58,7 +58,7 @@ public class LoginAttemptService {
             return 0;
         }
         Duration left = counter.timeLeft(key);
-        return left.isZero() ? 0 : Math.max(1, left.toSeconds());
+        return left.isZero() ? 0 : Math.max(1, left.toSeconds() + (left.toNanosPart() == 0 ? 0 : 1));
     }
 
     private static String emailKey(String email) {

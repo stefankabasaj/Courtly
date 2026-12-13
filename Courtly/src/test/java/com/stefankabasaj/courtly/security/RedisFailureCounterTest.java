@@ -81,6 +81,14 @@ class RedisFailureCounterTest {
     }
 
     @Test
+    void restoresExpirationForCounterWithoutTtl() {
+        redis.opsForValue().set("courtly:login-failures:email:repair@example.com", "4");
+
+        assertThat(counter.increment("email:repair@example.com", Duration.ofMinutes(15))).isEqualTo(5);
+        assertThat(counter.timeLeft("email:repair@example.com")).isPositive();
+    }
+
+    @Test
     @DisplayName("reset clears the counter")
     void reset() {
         counter.increment("email:c@courtly.com", Duration.ofMinutes(15));

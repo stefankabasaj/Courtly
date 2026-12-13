@@ -123,6 +123,19 @@ class AuthServiceTest {
     }
 
     @Test
+    void unknownAccountStillChecksPasswordWithoutAuthenticating() {
+        when(userRepository.findByEmail("unknown@example.com")).thenReturn(Optional.empty());
+        when(passwordEncoder.matches(eq("Password1!"), anyString())).thenReturn(true);
+
+        assertThatThrownBy(() -> authService.login(new LoginRequest("unknown@example.com", "Password1!"), IP))
+                .isInstanceOf(BadCredentialsException.class);
+
+        verify(passwordEncoder).matches(eq("Password1!"), startsWith("$2"));
+        verifyNoInteractions(jwtService);
+        verify(loginAttempts).recordFailure("unknown@example.com", IP);
+    }
+
+    @Test
     @DisplayName("login - email is normalised (case, spaces)")
     void login_normalisesEmail() {
         User user = User.builder()

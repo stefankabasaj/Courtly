@@ -70,6 +70,17 @@ class LoginAttemptServiceTest {
     }
 
     @Test
+    void retryAfterRoundsUpToTheNextSecond() {
+        fail(EMAIL, IP, 3);
+        clock.advance(Duration.ofMillis(1_250));
+
+        assertThatThrownBy(() -> service.checkAllowed(EMAIL, IP))
+                .isInstanceOf(TooManyRequestsException.class)
+                .satisfies(e -> assertThat(((TooManyRequestsException) e).getRetryAfterSeconds())
+                        .isEqualTo(899));
+    }
+
+    @Test
     @DisplayName("the email stays blocked from another IP")
     void emailLimitAcrossIps() {
         fail(EMAIL, IP, 3);

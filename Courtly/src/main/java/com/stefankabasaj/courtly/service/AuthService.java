@@ -18,6 +18,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,6 +33,8 @@ public class AuthService {
 
     // BCrypt limits passwords by UTF-8 bytes, not characters.
     private static final int BCRYPT_MAX_BYTES = 72;
+    private static final String DUMMY_PASSWORD_HASH = new BCryptPasswordEncoder(12)
+            .encode(UUID.randomUUID().toString());
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -71,9 +74,11 @@ public class AuthService {
             throw e;
         }
 
-        // Use the same failure response and counters for unknown emails and wrong passwords.
         User user = userRepository.findByEmail(email).orElse(null);
-        if (user == null || !passwordMatches(request.password(), user)) {
+        // Perform a BCrypt check even for unknown accounts to reduce timing differences.
+        String hash = user == null ? DUMMY_PASSWORD_HASH : user.getPasswordHash();
+        boolean validPassword = passwordMatches(request.password(), hash);
+        if (user == null || !validPassword) {
             loginAttempts.recordFailure(email, clientIp);
             countLogin("failed");
             throw new BadCredentialsException("Invalid email or password");
@@ -104,9 +109,9 @@ public class AuthService {
     }
 
     // Treat oversized passwords as invalid credentials instead of a hashing error.
-    private boolean passwordMatches(String rawPassword, User user) {
+    private boolean passwordMatches(String rawPassword, String hash) {
         return MaxBytesValidator.utf8Length(rawPassword) <= BCRYPT_MAX_BYTES
-                && passwordEncoder.matches(rawPassword, user.getPasswordHash());
+                && passwordEncoder.matches(rawPassword, hash);
     }
 
     // Locale.ROOT keeps email normalization independent of the server locale.
