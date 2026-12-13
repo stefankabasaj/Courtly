@@ -29,8 +29,7 @@ import java.util.concurrent.ThreadLocalRandom;
 @RequiredArgsConstructor
 public class PaymentService {
 
-    // Development gateway: a real payment integration would replace this simulation.
-    private static final double SUCCESS_RATE = 0.9;
+    private static final double SIMULATED_SUCCESS_RATE = 0.9;
 
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
@@ -46,7 +45,6 @@ public class PaymentService {
         Booking booking = bookingRepository.findByIdForPayment(bookingId)
                 .orElseThrow(() -> new ResourceNotFoundException("Booking", bookingId));
 
-        // Hide bookings that belong to another user.
         if (!booking.getUser().getId().equals(payerId)) {
             throw new ResourceNotFoundException("Booking", bookingId);
         }
@@ -57,7 +55,7 @@ public class PaymentService {
                     "Current status: " + booking.getStatus());
         }
 
-        // Enforce the deadline even before the next expiry job runs.
+        // Payment must stop at the deadline, regardless of scheduler timing.
         if (isPaymentWindowExpired(booking)) {
             throw new BusinessException(
                     "The payment window for this booking has expired. Please book again.");
@@ -76,7 +74,7 @@ public class PaymentService {
         payment.setPaymentMethod(request.paymentMethod());
         payment.setProcessedAt(LocalDateTime.now());
 
-        if (ThreadLocalRandom.current().nextDouble() < SUCCESS_RATE) {
+        if (ThreadLocalRandom.current().nextDouble() < SIMULATED_SUCCESS_RATE) {
             payment.setStatus(Payment.PaymentStatus.SUCCESS);
             payment.setFailureReason(null);
             booking.setStatus(Booking.BookingStatus.CONFIRMED);
