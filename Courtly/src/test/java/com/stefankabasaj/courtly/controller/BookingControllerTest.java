@@ -19,7 +19,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import static org.hamcrest.Matchers.containsString;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
@@ -168,7 +170,8 @@ class BookingControllerTest {
         mockMvc.perform(post("/api/v1/bookings")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"));
     }
 
     @Test
@@ -203,11 +206,20 @@ class BookingControllerTest {
     }
 
     @Test
+    void invalidIdentifierDoesNotEchoInput() throws Exception {
+        mockMvc.perform(get("/api/v1/bookings/not-a-uuid")
+                        .with(authentication(userAuth("USER"))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("Invalid value for parameter 'id'."));
+    }
+
+    @Test
     @DisplayName("wrong HTTP method - 405 JSON, not 500")
     void wrongMethod_returns405() throws Exception {
         mockMvc.perform(put("/api/v1/bookings/my")
                         .with(authentication(userAuth("USER"))))
                 .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string(HttpHeaders.ALLOW, containsString("GET")))
                 .andExpect(jsonPath("$.status").value(405));
     }
 }

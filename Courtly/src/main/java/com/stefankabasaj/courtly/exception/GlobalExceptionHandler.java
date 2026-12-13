@@ -132,7 +132,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<ErrorResponse> handleTypeMismatch(
             MethodArgumentTypeMismatchException ex, HttpServletRequest req) {
-        String msg = "Invalid value '" + ex.getValue() + "' for parameter '" + ex.getName() + "'.";
+        String msg = "Invalid value for parameter '" + ex.getName() + "'.";
         return error(HttpStatus.BAD_REQUEST, "Bad Request", msg, req);
     }
 
@@ -141,7 +141,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ErrorResponse> handleDataIntegrity(
             DataIntegrityViolationException ex, HttpServletRequest req) {
-        log.warn("Data integrity violation at {}: {}", req.getRequestURI(), ex.getMostSpecificCause().getMessage());
+        log.warn("Data integrity constraint rejected request at {}", req.getRequestURI());
         for (Throwable cause = ex.getCause(); cause != null; cause = cause.getCause()) {
             if (cause instanceof org.hibernate.exception.ConstraintViolationException constraint
                     && "uq_courts_name".equals(constraint.getConstraintName())) {
@@ -190,8 +190,13 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ErrorResponse> handleMethodNotAllowed(
             HttpRequestMethodNotSupportedException ex, HttpServletRequest req) {
-        return error(HttpStatus.METHOD_NOT_ALLOWED, "Method Not Allowed",
-                "HTTP method " + ex.getMethod() + " is not supported for this endpoint.", req);
+        HttpHeaders headers = new HttpHeaders();
+        if (ex.getSupportedHttpMethods() != null) {
+            headers.setAllow(ex.getSupportedHttpMethods());
+        }
+        return new ResponseEntity<>(ErrorResponse.of(HttpStatus.METHOD_NOT_ALLOWED.value(),
+                "Method Not Allowed", "HTTP method " + ex.getMethod() + " is not supported for this endpoint.",
+                req.getRequestURI()), headers, HttpStatus.METHOD_NOT_ALLOWED);
     }
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
