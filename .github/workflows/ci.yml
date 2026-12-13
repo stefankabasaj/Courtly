@@ -72,7 +72,12 @@ jobs:
           retention-days: 7
 
       - name: Build Docker image
-        run: docker build -t courtly:${{ github.sha }} .
+        run: |
+          for attempt in 1 2 3; do
+            if docker build -t courtly:${{ github.sha }} .; then exit 0; fi
+            if [ "$attempt" -eq 3 ]; then exit 1; fi
+            sleep $((attempt * 15))
+          done
 
   smoke-test:
     name: Smoke test (full stack)
