@@ -39,7 +39,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
         JOIN FETCH b.user
         JOIN FETCH b.court
         WHERE b.user.id = :userId
-        ORDER BY b.createdAt DESC
+        ORDER BY b.createdAt DESC, b.id
         """)
     List<Booking> findByUserIdWithDetails(@Param("userId") UUID userId);
 
@@ -87,7 +87,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
         SELECT id FROM courtly.bookings
         WHERE status = 'PENDING'
           AND created_at <= :cutoff
-        ORDER BY created_at
+        ORDER BY created_at, id
         LIMIT :limit
         FOR UPDATE SKIP LOCKED
         """, nativeQuery = true)

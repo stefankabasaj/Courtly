@@ -127,6 +127,19 @@ class BookingRepositoryPostgresTest extends PostgresRepositoryTest {
         assertThat(ids).contains(old.getId()).doesNotContain(fresh.getId(), oldPaid.getId());
     }
 
+    @Test
+    void bookingHistoryUsesIdToBreakCreationTimeTies() {
+        Booking first = bookings.saveAndFlush(booking(court, 8, 9, Booking.BookingStatus.PENDING));
+        Booking second = bookings.saveAndFlush(booking(court, 9, 10, Booking.BookingStatus.PENDING));
+        OffsetDateTime created = OffsetDateTime.now(ZoneOffset.UTC).minusHours(1);
+        jdbc.update("UPDATE courtly.bookings SET created_at = ? WHERE user_id = ?", created, user.getId());
+
+        List<UUID> expected = java.util.stream.Stream.of(first.getId(), second.getId())
+                .sorted(java.util.Comparator.comparing(UUID::toString)).toList();
+        assertThat(bookings.findByUserIdWithDetails(user.getId())).extracting(Booking::getId)
+                .containsExactlyElementsOf(expected);
+    }
+
     // --- two instances at once ----------------------------------------------------
 
     @Test

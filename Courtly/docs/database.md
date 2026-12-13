@@ -1,6 +1,6 @@
 # Database model
 
-PostgreSQL is the authority for reservations and simulated payments. The diagram shows the relationships created by Flyway migrations V1–V6.
+PostgreSQL is the authority for reservations and simulated payments. The diagram shows the relationships created by Flyway migrations V1–V7.
 
 ```mermaid
 erDiagram
@@ -49,6 +49,10 @@ The outbox's aggregate ID refers to the booking in application code; it is not a
 | Booking and event creation commit together | Application transaction with mandatory propagation for the outbox write |
 
 Redis keys and Kafka topics are not relational tables. See [architecture](architecture.md) for their roles and [design notes](decisions.md) for the remaining failure windows.
+
+## Query indexes
+
+V7 indexes the pending booking expiry queue by creation time and ID, booking history by user and creation time, and published outbox records by publication time. These indexes match the scheduler, history and retention queries; actual performance depends on data distribution and should be measured on representative data.
 
 ## Source
 
