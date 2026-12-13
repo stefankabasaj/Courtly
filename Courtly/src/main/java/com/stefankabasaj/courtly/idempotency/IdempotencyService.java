@@ -54,8 +54,8 @@ public class IdempotencyService {
     }
 
     /**
-     * @param scope       whose key this is (e.g. "payment:<userId>") - keys never collide across users
-     * @param fingerprint what the request was, to tell a real repeat from a reused key
+     * @param scope       caller and operation namespace, for example "payment:<userId>"
+     * @param fingerprint request identity used to reject key reuse with different input
      */
     public <T> Outcome<T> execute(String scope, String key, String fingerprint, Class<T> type, Supplier<T> action) {
         if (key == null || !VALID_KEY.matcher(key).matches()) {
@@ -73,7 +73,7 @@ public class IdempotencyService {
         try {
             result = action.get();
         } catch (RuntimeException e) {
-            // Do not delete a successor\'s claim, or hide the original application failure.
+            // Release only this worker's claim; preserve the original failure.
             try {
                 redis.execute(RELEASE, List.of(redisKey), claim);
             } catch (RuntimeException cleanupFailure) {
