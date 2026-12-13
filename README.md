@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml/badge.svg)](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml)
 
-Courtly is a tennis court booking API based on a domain I know from competitive tennis. Players can check availability, book a court, and cancel a reservation. PostgreSQL prevents overlapping bookings on the same court even when requests reach different API instances.
+Courtly is a tennis court booking API. I built it around reservation problems familiar from competitive tennis: finding a free court, holding a time slot and cancelling a booking. PostgreSQL rejects overlapping active reservations even when requests reach different API instances.
 
 Built with Java 21, Spring Boot 4.1, and PostgreSQL 16. Payments are simulated, local booking emails go to Mailpit, and bookings use one venue timezone.
 
@@ -28,11 +28,11 @@ Booking changes and outbox events are saved in the same database transaction. A 
 
 Prometheus collects metrics from both services. Grafana includes a provisioned dashboard, and request IDs help trace requests through logs.
 
-## A few implementation details
+## Booking and payment behavior
 
 **Preventing double bookings.** An availability check alone can't stop two requests from taking the same slot. A PostgreSQL exclusion constraint rejects overlapping reservations even when requests reach different API replicas. [Migration](./Courtly/src/main/resources/db/migration/V2__fix_admin_password_and_overlap_constraint.sql)
 
-**Retrying payments.** A row lock on the booking serializes payment attempts. Redis claims idempotency keys and caches completed responses. There is still a response-replay crash window, documented in the design notes. [Concurrency test](./Courtly/src/test/java/com/stefankabasaj/courtly/service/PaymentConcurrencyTest.java)
+**Retrying payments.** A row lock on the booking serializes payment attempts. Redis claims idempotency keys for one minute and caches completed responses for 24 hours. Only the claim owner can publish or release the cached response. A crash after the database commit can still prevent response replay; the design notes explain this limit. [Concurrency test](./Courtly/src/test/java/com/stefankabasaj/courtly/service/PaymentConcurrencyTest.java)
 
 **Publishing events.** The transactional outbox keeps booking updates and event records together. Publishing to Kafka happens separately, so a broker outage doesn't discard the event record. [Outbox publisher](./Courtly/src/main/java/com/stefankabasaj/courtly/event/OutboxPublisher.java)
 
