@@ -7,10 +7,12 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.Date;
 import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @DisplayName("JwtService")
 class JwtServiceTest {
@@ -34,10 +36,25 @@ class JwtServiceTest {
     @Test
     @DisplayName("an expired token is rejected")
     void expired() {
-        JwtService shortLived = new JwtService(SECRET, -1_000);
-        String token = shortLived.issueToken(UUID.randomUUID(), "stefan@courtly.com", "USER").token();
+        Instant now = Instant.now();
+        String token = Jwts.builder()
+                .subject("player@example.com")
+                .claim("userId", UUID.randomUUID().toString())
+                .claim("role", "USER")
+                .issuedAt(Date.from(now.minusSeconds(60)))
+                .expiration(Date.from(now.minusSeconds(1)))
+                .signWith(Keys.hmacShaKeyFor(SECRET.getBytes(StandardCharsets.UTF_8)))
+                .compact();
 
         assertThat(jwtService.parseToken(token)).isEmpty();
+    }
+
+    @Test
+    void rejectsInvalidConfiguredLifetime() {
+        assertThatThrownBy(() -> new JwtService(SECRET, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new JwtService(SECRET, 999))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

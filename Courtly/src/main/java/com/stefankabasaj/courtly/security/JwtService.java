@@ -2,6 +2,7 @@ package com.stefankabasaj.courtly.security;
 
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import lombok.extern.slf4j.Slf4j;
@@ -23,13 +24,18 @@ public class JwtService {
     private static final String CLAIM_ROLE = "role";
 
     private final SecretKey secretKey;
+    private final JwtParser parser;
     private final long expirationMs;
 
     public JwtService(
             @Value("${app.jwt.secret}") String secret,
             @Value("${app.jwt.expiration-ms}") long expirationMs
     ) {
+        if (expirationMs < 1_000) {
+            throw new IllegalArgumentException("JWT lifetime must be at least one second");
+        }
         this.secretKey = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+        this.parser = Jwts.parser().verifyWith(secretKey).build();
         this.expirationMs = expirationMs;
     }
 
@@ -56,10 +62,7 @@ public class JwtService {
      */
     public Optional<AuthenticatedUser> parseToken(String token) {
         try {
-            Claims claims = Jwts.parser()
-                    .verifyWith(secretKey)
-                    .build()
-                    .parseSignedClaims(token)
+            Claims claims = parser.parseSignedClaims(token)
                     .getPayload();
 
             String userId = claims.get(CLAIM_USER_ID, String.class);
