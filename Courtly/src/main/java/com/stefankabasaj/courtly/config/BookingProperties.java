@@ -12,8 +12,13 @@ import java.time.ZoneId;
 @ConfigurationProperties(prefix = "app.booking")
 public record BookingProperties(@DefaultValue("15m") Duration paymentTimeout) {
 
-    // the one place the deadline is worked out - the API response, the email
-    // and the payment check all have to agree on it
+    public BookingProperties {
+        if (paymentTimeout == null || paymentTimeout.isZero() || paymentTimeout.isNegative()) {
+            throw new IllegalArgumentException("Payment timeout must be positive");
+        }
+    }
+
+    // Use one deadline calculation for API responses, notifications and payment checks.
     public Instant payBy(Instant createdAt) {
         return createdAt.plus(paymentTimeout);
     }

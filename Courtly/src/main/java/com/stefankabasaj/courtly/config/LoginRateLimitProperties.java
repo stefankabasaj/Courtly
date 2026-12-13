@@ -11,4 +11,13 @@ public record LoginRateLimitProperties(
         @DefaultValue("5")   int maxFailuresPerEmail,
         @DefaultValue("20")  int maxFailuresPerIp,
         @DefaultValue("15m") Duration window
-) {}
+) {
+    public LoginRateLimitProperties {
+        if (maxFailuresPerEmail < 1 || maxFailuresPerIp < 1) {
+            throw new IllegalArgumentException("Login failure limits must be positive");
+        }
+        if (window == null || window.compareTo(Duration.ofMillis(1)) < 0) {
+            throw new IllegalArgumentException("Login rate limit window must be at least one millisecond");
+        }
+    }
+}
