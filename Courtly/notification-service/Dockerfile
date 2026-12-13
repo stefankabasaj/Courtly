@@ -8,13 +8,11 @@ RUN mvn dependency:go-offline -B --no-transfer-progress
 COPY src ./src
 RUN mvn clean package -DskipTests -B --no-transfer-progress
 
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:21-jre-alpine AS runtime-base
 
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 WORKDIR /app
 
-COPY --from=builder /app/target/courtly-notifications-*.jar app.jar
-RUN chown appuser:appgroup app.jar
 USER appuser
 
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0"
@@ -26,3 +24,11 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
 
 # exec so java gets SIGTERM and Kafka gets a clean consumer shutdown
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
+
+# Package a previously verified jar without downloading build dependencies.
+FROM runtime-base AS verified
+COPY --chown=appuser:appgroup ci-artifacts/app.jar app.jar
+
+# Default source build for local development.
+FROM runtime-base AS runtime
+COPY --from=builder --chown=appuser:appgroup /app/target/courtly-notifications-*.jar app.jar

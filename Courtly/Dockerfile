@@ -11,14 +11,12 @@ COPY src ./src
 RUN mvn clean package -DskipTests -B --no-transfer-progress
 
 # Runtime stage
-FROM eclipse-temurin:21-jre-alpine AS runtime
+FROM eclipse-temurin:21-jre-alpine AS runtime-base
 
 # Don't run as root
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 WORKDIR /app
 
-COPY --from=builder /app/target/courtly-*.jar app.jar
-RUN chown appuser:appgroup app.jar
 USER appuser
 
 # Heap up to 75% of the container's memory limit (the JVM reads the limit on its own)
@@ -33,3 +31,11 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
 
 # Replace the shell so the JVM receives termination signals.
 ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
+
+# Package a previously verified jar without downloading build dependencies.
+FROM runtime-base AS verified
+COPY --chown=appuser:appgroup ci-artifacts/app.jar app.jar
+
+# Default source build for local development.
+FROM runtime-base AS runtime
+COPY --from=builder --chown=appuser:appgroup /app/target/courtly-*.jar app.jar

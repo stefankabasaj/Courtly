@@ -77,7 +77,9 @@ services:
 
   # two replicas behind nginx. no ports of their own - everything goes through nginx
   app:
-    build: .
+    build:
+      context: .
+      target: ${COURTLY_BUILD_TARGET:-runtime}
     restart: unless-stopped
     deploy:
       replicas: 2
@@ -132,7 +134,9 @@ services:
 
   # reads booking events from Kafka and emails the players (through Mailpit here)
   notifications:
-    build: ./notification-service
+    build:
+      context: ./notification-service
+      target: ${COURTLY_BUILD_TARGET:-runtime}
     restart: unless-stopped
     environment:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092

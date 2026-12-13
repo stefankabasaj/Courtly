@@ -38,12 +38,19 @@ jobs:
         include:
           - image: api
             context: Courtly
+            artifact: verified-api-package
           - image: notifications
             context: Courtly/notification-service
+            artifact: verified-notification-package
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - name: Download verified package
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.context }}/ci-artifacts
       - name: Build and publish commit image
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -54,7 +61,7 @@ jobs:
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}-$IMAGE_SUFFIX"
           tag="sha-$GITHUB_SHA"
-          docker build \
+          docker build --target verified \
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             -t "$image:$tag" "$BUILD_CONTEXT"

@@ -26,3 +26,6 @@ replay_pid*
 # OS files
 .DS_Store
 Thumbs.db
+
+# Packages staged by CI
+**/ci-artifacts/

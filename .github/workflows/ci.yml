@@ -71,10 +71,32 @@ jobs:
             Courtly/notification-service/target/surefire-reports/
           retention-days: 7
 
+      - name: Stage verified packages
+        run: |
+          mkdir -p ci-artifacts notification-service/ci-artifacts
+          cp target/courtly-*.jar ci-artifacts/app.jar
+          cp notification-service/target/courtly-notifications-*.jar notification-service/ci-artifacts/app.jar
+
+      - name: Upload verified API package
+        uses: actions/upload-artifact@v7
+        with:
+          name: verified-api-package
+          path: Courtly/ci-artifacts/app.jar
+          retention-days: 1
+          if-no-files-found: error
+
+      - name: Upload verified notification package
+        uses: actions/upload-artifact@v7
+        with:
+          name: verified-notification-package
+          path: Courtly/notification-service/ci-artifacts/app.jar
+          retention-days: 1
+          if-no-files-found: error
+
       - name: Build Docker image
         run: |
           for attempt in 1 2 3; do
-            if docker build -t courtly:${{ github.sha }} .; then exit 0; fi
+            if docker build --target verified -t courtly:${{ github.sha }} .; then exit 0; fi
             if [ "$attempt" -eq 3 ]; then exit 1; fi
             sleep $((attempt * 15))
           done
@@ -84,6 +106,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     needs: build-and-test
+    env:
+      COURTLY_BUILD_TARGET: verified
 
     defaults:
       run:
@@ -97,5 +121,17 @@ jobs:
 
       # the whole docker compose stack: real PostgreSQL migrations, Redis, Kafka,
       # both app replicas behind nginx, and the emails in Mailpit
+      - name: Download verified API package
+        uses: actions/download-artifact@v4
+        with:
+          name: verified-api-package
+          path: Courtly/ci-artifacts
+
+      - name: Download verified notification package
+        uses: actions/download-artifact@v4
+        with:
+          name: verified-notification-package
+          path: Courtly/notification-service/ci-artifacts
+
       - name: Run smoke test
         run: ./scripts/smoke-test.sh
