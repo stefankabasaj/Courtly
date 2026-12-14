@@ -32,7 +32,7 @@ public class CourtService {
                 .toList();
     }
 
-    // admin view: the deactivated ones too, so they can be found and brought back
+    // Include inactive courts in the administrative view.
     @Transactional(readOnly = true)
     public List<CourtResponse> getAllCourts() {
         return courtRepository.findAllByOrderByNameAsc()
@@ -48,7 +48,7 @@ public class CourtService {
 
     @Transactional
     public CourtResponse createCourt(CourtRequest request) {
-        // trim before the check or "Court A" and "Court A " look like different names
+        // Normalize names before checking uniqueness.
         String name = request.name().trim();
         log.info("Creating court name='{}'", name);
 
@@ -72,7 +72,7 @@ public class CourtService {
         String name = request.name().trim();
         log.info("Updating court id={}", id);
 
-        Court court = findOrThrow(id);
+        Court court = findForUpdate(id);
 
         if (courtRepository.existsByNameAndIdNot(name, id)) {
             throw new ConflictException(DUPLICATE_NAME_MESSAGE);
@@ -88,7 +88,7 @@ public class CourtService {
     @Transactional
     public void deactivateCourt(UUID id) {
         log.info("Deactivating court id={}", id);
-        Court court = findOrThrow(id);
+        Court court = findForUpdate(id);
 
         if (!court.isActive()) {
             throw new BusinessException("Court '" + court.getName() + "' is already deactivated.");
@@ -101,7 +101,7 @@ public class CourtService {
     @Transactional
     public CourtResponse activateCourt(UUID id) {
         log.info("Activating court id={}", id);
-        Court court = findOrThrow(id);
+        Court court = findForUpdate(id);
 
         if (court.isActive()) {
             throw new BusinessException("Court '" + court.getName() + "' is already active.");
@@ -113,6 +113,11 @@ public class CourtService {
 
     private Court findOrThrow(UUID id) {
         return courtRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Court", id));
+    }
+
+    private Court findForUpdate(UUID id) {
+        return courtRepository.findForUpdate(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Court", id));
     }
 

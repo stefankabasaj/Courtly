@@ -133,6 +133,19 @@ class CourtControllerTest {
 
     @Test
     @WithMockUser(roles = "ADMIN")
+    void createRejectsExcessPricePrecisionAndRange() throws Exception {
+        for (String price : List.of("0.001", "10.999", "25000000.00")) {
+            CourtRequest req = new CourtRequest("Court A", Court.Surface.CLAY, new BigDecimal(price));
+            mockMvc.perform(post("/api/v1/courts").with(csrf())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(req)))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.fieldErrors.pricePerHour").exists());
+        }
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
     @DisplayName("POST /courts - 422 when name blank")
     void create_blankName_returns422() throws Exception {
         CourtRequest req = new CourtRequest("", Court.Surface.CLAY, new BigDecimal("25.00"));

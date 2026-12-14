@@ -79,7 +79,7 @@ class CourtServiceTest {
     @DisplayName("deactivateCourt - already inactive throws BusinessException")
     void deactivate_alreadyInactive_throws() {
         Court court = buildCourt(false);
-        when(courtRepository.findById(court.getId())).thenReturn(Optional.of(court));
+        when(courtRepository.findForUpdate(court.getId())).thenReturn(Optional.of(court));
 
         assertThatThrownBy(() -> courtService.deactivateCourt(court.getId()))
                 .isInstanceOf(BusinessException.class)
@@ -101,7 +101,7 @@ class CourtServiceTest {
     @DisplayName("updateCourt - taking another court's name throws ConflictException")
     void update_nameTaken_throws() {
         Court court = buildCourt(true);
-        when(courtRepository.findById(court.getId())).thenReturn(Optional.of(court));
+        when(courtRepository.findForUpdate(court.getId())).thenReturn(Optional.of(court));
         when(courtRepository.existsByNameAndIdNot("Court B", court.getId())).thenReturn(true);
 
         assertThatThrownBy(() -> courtService.updateCourt(court.getId(),
@@ -115,7 +115,7 @@ class CourtServiceTest {
     @DisplayName("updateCourt - keeps its own name and updates the price")
     void update_sameName_success() {
         Court court = buildCourt(true);
-        when(courtRepository.findById(court.getId())).thenReturn(Optional.of(court));
+        when(courtRepository.findForUpdate(court.getId())).thenReturn(Optional.of(court));
         when(courtRepository.existsByNameAndIdNot("Court A", court.getId())).thenReturn(false);
         when(courtRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
@@ -131,7 +131,7 @@ class CourtServiceTest {
     @DisplayName("activateCourt - brings a deactivated court back")
     void activate_inactive() {
         Court court = buildCourt(false);
-        when(courtRepository.findById(court.getId())).thenReturn(Optional.of(court));
+        when(courtRepository.findForUpdate(court.getId())).thenReturn(Optional.of(court));
         when(courtRepository.save(any())).thenAnswer(i -> i.getArgument(0));
 
         assertThat(courtService.activateCourt(court.getId()).active()).isTrue();
@@ -141,7 +141,7 @@ class CourtServiceTest {
     @DisplayName("activateCourt - already active throws BusinessException")
     void activate_alreadyActive() {
         Court court = buildCourt(true);
-        when(courtRepository.findById(court.getId())).thenReturn(Optional.of(court));
+        when(courtRepository.findForUpdate(court.getId())).thenReturn(Optional.of(court));
 
         assertThatThrownBy(() -> courtService.activateCourt(court.getId()))
                 .isInstanceOf(BusinessException.class)

@@ -53,7 +53,7 @@ public class BookingService {
 
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
-        Court court = courtRepository.findById(request.courtId())
+        Court court = courtRepository.findForBooking(request.courtId())
                 .orElseThrow(() -> new ResourceNotFoundException("Court", request.courtId()));
 
         // Recheck account status when creating a reservation.
@@ -77,6 +77,10 @@ public class BookingService {
 
         long hours = bookingValidator.durationHours(request.startTime(), request.endTime());
         BigDecimal total = court.getPricePerHour().multiply(BigDecimal.valueOf(hours));
+
+        if (total.compareTo(new BigDecimal("99999999.99")) > 0) {
+            throw new BusinessException("The booking total exceeds the supported amount.");
+        }
 
         Booking booking = Booking.builder()
                 .user(user)

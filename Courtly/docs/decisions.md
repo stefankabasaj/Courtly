@@ -33,6 +33,8 @@ Both have foreign keys pointing at them from `bookings`. Hard delete breaks refe
 
 For users specifically, this also means an account can be reactivated by support without losing booking history.
 
+Booking creation takes a shared court-row lock before reading its status and rate. Administrative updates take an exclusive lock on the same row. This prevents a booking from reading stale court configuration while allowing concurrent reservations; the exclusion constraint remains responsible for overlapping slots.
+
 ## Two-hour cancellation window
 
 Picked 2 hours arbitrarily. Felt right for a tennis venue - enough time to potentially rebook the slot but not so much that users feel locked in. It's a constant in `BookingService` so easy to change later.

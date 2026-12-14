@@ -97,7 +97,7 @@ class BookingServiceTest {
         @Test @DisplayName("success - correct total price and duration")
         void success() {
             when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-            when(courtRepository.findById(court.getId())).thenReturn(Optional.of(court));
+            when(courtRepository.findForBooking(court.getId())).thenReturn(Optional.of(court));
             when(bookingRepository.existsOverlappingBooking(any(), any(), any())).thenReturn(false);
             when(bookingRepository.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
 
@@ -116,7 +116,7 @@ class BookingServiceTest {
         void deactivatedUser() {
             user.setActive(false);
             when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-            when(courtRepository.findById(court.getId())).thenReturn(Optional.of(court));
+            when(courtRepository.findForBooking(court.getId())).thenReturn(Optional.of(court));
 
             assertThatThrownBy(() -> bookingService.createBooking(
                     user.getId(), new BookingRequest(court.getId(), start, end)))
@@ -128,7 +128,7 @@ class BookingServiceTest {
         @Test @DisplayName("court not found → 404")
         void courtNotFound() {
             when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-            when(courtRepository.findById(any())).thenReturn(Optional.empty());
+            when(courtRepository.findForBooking(any())).thenReturn(Optional.empty());
 
             assertThatThrownBy(() -> bookingService.createBooking(
                     user.getId(), new BookingRequest(UUID.randomUUID(), start, end)))
@@ -139,7 +139,7 @@ class BookingServiceTest {
         void inactiveCourt() {
             court.setActive(false);
             when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-            when(courtRepository.findById(court.getId())).thenReturn(Optional.of(court));
+            when(courtRepository.findForBooking(court.getId())).thenReturn(Optional.of(court));
 
             assertThatThrownBy(() -> bookingService.createBooking(
                     user.getId(), new BookingRequest(court.getId(), start, end)))
@@ -150,7 +150,7 @@ class BookingServiceTest {
         @Test @DisplayName("time not on the hour → BusinessException")
         void notOnHour() {
             when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-            when(courtRepository.findById(court.getId())).thenReturn(Optional.of(court));
+            when(courtRepository.findForBooking(court.getId())).thenReturn(Optional.of(court));
 
             assertThatThrownBy(() -> bookingService.createBooking(
                     user.getId(), new BookingRequest(court.getId(), start.withMinute(30), end)))
@@ -161,7 +161,7 @@ class BookingServiceTest {
         @Test @DisplayName("over 4h duration → BusinessException")
         void tooLong() {
             when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-            when(courtRepository.findById(court.getId())).thenReturn(Optional.of(court));
+            when(courtRepository.findForBooking(court.getId())).thenReturn(Optional.of(court));
 
             assertThatThrownBy(() -> bookingService.createBooking(
                     user.getId(), new BookingRequest(court.getId(), start, start.plusHours(5))))
@@ -169,10 +169,23 @@ class BookingServiceTest {
                     .hasMessageContaining("between 1 and 4 hours");
         }
 
+        @Test
+        void rejectsBookingTotalOutsideStorageRange() {
+            court.setPricePerHour(new BigDecimal("99999999.99"));
+            when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
+            when(courtRepository.findForBooking(court.getId())).thenReturn(Optional.of(court));
+
+            assertThatThrownBy(() -> bookingService.createBooking(
+                    user.getId(), new BookingRequest(court.getId(), start, end)))
+                    .isInstanceOf(BusinessException.class)
+                    .hasMessageContaining("supported amount");
+            verify(bookingRepository, never()).saveAndFlush(any());
+        }
+
         @Test @DisplayName("overlapping slot → ConflictException")
         void overlap() {
             when(userRepository.findById(user.getId())).thenReturn(Optional.of(user));
-            when(courtRepository.findById(court.getId())).thenReturn(Optional.of(court));
+            when(courtRepository.findForBooking(court.getId())).thenReturn(Optional.of(court));
             when(bookingRepository.existsOverlappingBooking(any(), any(), any())).thenReturn(true);
 
             assertThatThrownBy(() -> bookingService.createBooking(
