@@ -2,189 +2,133 @@ package com.stefankabasaj.courtly.idempotency;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stefankabasaj.courtly.exception.BusinessException;
-import com.stefankabasaj.courtly.exception.ConflictException;
-import org.junit.jupiter.api.AfterAll;
-import org.junit.jupiter.api.BeforeAll;
+import com.stefankabasaj.courtly.repository.PostgresRepositoryTest;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
-import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
+import org.junit.jupiter.api.Timeout;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-// against a real Redis: SET NX and the TTLs are what this class relies on
-@Testcontainers(disabledWithoutDocker = true)
-@DisplayName("IdempotencyService")
-class IdempotencyServiceTest {
+@Import({IdempotencyService.class, IdempotencyServiceTest.Config.class})
+@Transactional(propagation = Propagation.NOT_SUPPORTED)
+class IdempotencyServiceTest extends PostgresRepositoryTest {
 
-    @Container
-    static final GenericContainer<?> REDIS = new GenericContainer<>("redis:7.4-alpine").withExposedPorts(6379);
+    @TestConfiguration
+    static class Config {
+        @Bean ObjectMapper objectMapper() { return new ObjectMapper(); }
+    }
 
-    private static LettuceConnectionFactory connectionFactory;
-    private static StringRedisTemplate redis;
-
-    private IdempotencyService service;
+    @Autowired IdempotencyService service;
+    @Autowired JdbcTemplate jdbc;
     private final AtomicInteger runs = new AtomicInteger();
+    private String scope;
+    private static final String KEY = "payment-key-1";
 
     record Result(String id, String status) {}
 
-    @BeforeAll
-    static void connect() {
-        connectionFactory = new LettuceConnectionFactory(
-                new RedisStandaloneConfiguration(REDIS.getHost(), REDIS.getMappedPort(6379)));
-        connectionFactory.afterPropertiesSet();
-        redis = new StringRedisTemplate(connectionFactory);
-    }
-
-    @AfterAll
-    static void disconnect() {
-        connectionFactory.destroy();
-    }
-
     @BeforeEach
-    void setUp() {
-        redis.getConnectionFactory().getConnection().serverCommands().flushAll();
-        service = new IdempotencyService(redis, new ObjectMapper());
+    void setup() {
+        scope = "payment:" + UUID.randomUUID();
     }
 
-    private IdempotencyService.Outcome<Result> pay(String key, String fingerprint) {
-        return service.execute("payment:user-1", key, fingerprint, Result.class, () -> {
-            runs.incrementAndGet();
-            return new Result("pay-" + runs.get(), "SUCCESS");
-        });
+    private IdempotencyService.Outcome<Result> pay(String fingerprint) {
+        return service.execute(scope, KEY, fingerprint, Result.class,
+                () -> new Result("pay-" + runs.incrementAndGet(), "SUCCESS"));
     }
 
     @Test
-    @DisplayName("the same request again gets the first result back, without running again")
-    void replays() {
-        var first  = pay("key-aaaaaaaa", "booking-1:CARD");
-        var second = pay("key-aaaaaaaa", "booking-1:CARD");
-
-        assertThat(runs.get()).isEqualTo(1);
+    void replaysAndRejectsDifferentFingerprint() {
+        var first = pay("booking-1:CARD");
+        var second = pay("booking-1:CARD");
         assertThat(first.replayed()).isFalse();
         assertThat(second.replayed()).isTrue();
         assertThat(second.result()).isEqualTo(first.result());
+        assertThatThrownBy(() -> pay("booking-2:CARD")).isInstanceOf(BusinessException.class);
+        assertThat(runs.get()).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("different keys are different requests")
-    void differentKeys() {
-        pay("key-aaaaaaaa", "booking-1:CARD");
-        pay("key-bbbbbbbb", "booking-1:CARD");
-
+    void keysAreScopedToCaller() {
+        pay("booking-1:CARD");
+        scope = "payment:" + UUID.randomUUID();
+        assertThat(pay("booking-1:CARD").replayed()).isFalse();
         assertThat(runs.get()).isEqualTo(2);
     }
 
     @Test
-    @DisplayName("the same key for a different request is refused, not replayed")
-    void reusedForOtherRequest() {
-        pay("key-aaaaaaaa", "booking-1:CARD");
-
-        assertThatThrownBy(() -> pay("key-aaaaaaaa", "booking-2:CARD"))
-                .isInstanceOf(BusinessException.class)
-                .hasMessageContaining("different request");
-        assertThat(runs.get()).isEqualTo(1);
+    void invalidKeyIsRejected() {
+        assertThatThrownBy(() -> service.execute(scope, "short", "booking-1:CARD", Result.class,
+                () -> new Result("never", "SUCCESS"))).isInstanceOf(BusinessException.class);
     }
 
     @Test
-    @DisplayName("a copy arriving while the first is still running gets 409, and doesn't run")
-    void inProgress() {
-        AtomicInteger inner = new AtomicInteger();
-        service.execute("payment:user-1", "key-aaaaaaaa", "booking-1:CARD", Result.class, () -> {
-            // the duplicate arrives mid-request
-            assertThatThrownBy(() -> pay("key-aaaaaaaa", "booking-1:CARD"))
-                    .isInstanceOf(ConflictException.class)
-                    .hasMessageContaining("still being processed");
-            inner.incrementAndGet();
-            return new Result("pay-1", "SUCCESS");
-        });
-
-        assertThat(inner.get()).isEqualTo(1);
-        assertThat(runs.get()).isZero();
+    void failureRollsBackClaimAndBusinessWrite() {
+        assertThatThrownBy(() -> service.execute(scope, KEY, "booking-1:CARD", Result.class, () -> {
+            jdbc.update("""
+                    insert into courtly.payment_idempotency (scope, request_key, fingerprint, expires_at)
+                    values (?, 'side-effect', 'test', clock_timestamp() + interval '1 hour')
+                    """, scope);
+            throw new IllegalStateException("simulated transaction failure");
+        })).isInstanceOf(IllegalStateException.class);
+        assertThat(jdbc.queryForObject("select count(*) from courtly.payment_idempotency where scope = ?",
+                Long.class, scope)).isZero();
+        assertThat(pay("booking-1:CARD").replayed()).isFalse();
     }
 
     @Test
-    @DisplayName("if the request fails, the key is free to retry")
-    void failureReleasesKey() {
-        assertThatThrownBy(() -> service.execute("payment:user-1", "key-aaaaaaaa", "booking-1:CARD", Result.class,
-                () -> { throw new IllegalStateException("declined by the bank's API"); }))
-                .isInstanceOf(IllegalStateException.class);
-
-        var retry = pay("key-aaaaaaaa", "booking-1:CARD");
-        assertThat(retry.replayed()).isFalse();
-        assertThat(runs.get()).isEqualTo(1);
+    void expiredEntriesCanBeReusedAndCleaned() {
+        pay("booking-1:CARD");
+        jdbc.update("update courtly.payment_idempotency set expires_at = now() - interval '1 hour' where scope = ?", scope);
+        assertThat(pay("booking-2:CARD").replayed()).isFalse();
+        jdbc.update("update courtly.payment_idempotency set expires_at = now() - interval '1 hour' where scope = ?", scope);
+        service.deleteExpired();
+        assertThat(jdbc.queryForObject("select count(*) from courtly.payment_idempotency where scope = ?",
+                Long.class, scope)).isZero();
     }
 
     @Test
-    @DisplayName("keys are per user")
-    void perUser() {
-        pay("key-aaaaaaaa", "booking-1:CARD");
-        service.execute("payment:user-2", "key-aaaaaaaa", "booking-1:CARD", Result.class, () -> {
-            runs.incrementAndGet();
-            return new Result("other", "SUCCESS");
-        });
-
-        assertThat(runs.get()).isEqualTo(2);
-    }
-
-    @Test
-    @DisplayName("the result is kept for 24h")
-    void ttl() {
-        pay("key-aaaaaaaa", "booking-1:CARD");
-
-        Long seconds = redis.getExpire("courtly:idempotency:payment:user-1:key-aaaaaaaa", TimeUnit.SECONDS);
-        assertThat(Duration.ofSeconds(seconds)).isGreaterThan(Duration.ofHours(23));
-    }
-
-    @Test
-    void expiredOwnerCannotOverwriteSuccessorResponse() {
-        String key = "key-aaaaaaaa";
-        String redisKey = IdempotencyService.KEY_PREFIX + "payment:user-1:" + key;
-        var first = service.execute("payment:user-1", key, "booking-1:CARD", Result.class, () -> {
-            // Simulate expiry without sleeping. The next request acquires a new lease.
-            redis.expire(redisKey, Duration.ZERO);
-            pay(key, "booking-1:CARD");
-            return new Result("original", "SUCCESS");
-        });
-
-        assertThat(first.result().id()).isEqualTo("original");
-        var replay = pay(key, "booking-1:CARD");
-        assertThat(replay.replayed()).isTrue();
-        assertThat(replay.result().id()).isEqualTo("pay-1");
-        assertThat(runs.get()).isEqualTo(1);
-    }
-
-    @Test
-    void expiredOwnerCannotDeleteSuccessorResponse() {
-        String key = "key-aaaaaaaa";
-        String redisKey = IdempotencyService.KEY_PREFIX + "payment:user-1:" + key;
-        assertThatThrownBy(() -> service.execute("payment:user-1", key, "booking-1:CARD", Result.class, () -> {
-            redis.expire(redisKey, Duration.ZERO);
-            pay(key, "booking-1:CARD");
-            throw new IllegalStateException("original action failed");
-        })).hasMessage("original action failed");
-
-        var replay = pay(key, "booking-1:CARD");
-        assertThat(replay.replayed()).isTrue();
-        assertThat(replay.result().id()).isEqualTo("pay-1");
-        assertThat(runs.get()).isEqualTo(1);
-    }
-
-    @Test
-    @DisplayName("malformed keys are rejected")
-    void invalidKey() {
-        assertThatThrownBy(() -> pay("short", "booking-1:CARD")).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> pay("has spaces in it", "booking-1:CARD")).isInstanceOf(BusinessException.class);
-        assertThat(runs.get()).isZero();
+    @Timeout(30)
+    void concurrentDuplicateWaitsAndReplaysCommittedResult() throws Exception {
+        var entered = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var workers = Executors.newFixedThreadPool(2)) {
+            var first = workers.submit(() -> service.execute(scope, KEY, "booking-1:CARD", Result.class, () -> {
+                runs.incrementAndGet();
+                entered.countDown();
+                try {
+                    if (!release.await(10, TimeUnit.SECONDS)) throw new IllegalStateException("test timed out");
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(e);
+                }
+                return new Result("first", "SUCCESS");
+            }));
+            try {
+                assertThat(entered.await(10, TimeUnit.SECONDS)).isTrue();
+                var second = workers.submit(() -> pay("booking-1:CARD"));
+                release.countDown();
+                assertThat(first.get(10, TimeUnit.SECONDS).replayed()).isFalse();
+                var replay = second.get(10, TimeUnit.SECONDS);
+                assertThat(replay.replayed()).isTrue();
+                assertThat(replay.result().id()).isEqualTo("first");
+                assertThat(runs.get()).isEqualTo(1);
+            } finally {
+                release.countDown();
+            }
+        }
     }
 }

@@ -26,7 +26,7 @@ flowchart LR
     Prom --> Grafana["Grafana"]
 ```
 
-PostgreSQL owns reservation and payment state. Redis holds login counters, payment response replay data and notification deduplication markers. Kafka transports booking events; it is not the source of truth for reservations.
+PostgreSQL owns reservation, payment and payment replay state. Redis holds login counters and notification deduplication markers. Kafka transports booking events; it is not the source of truth for reservations.
 
 ## Reservation and event delivery
 

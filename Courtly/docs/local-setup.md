@@ -65,7 +65,7 @@ From `Courtly/`:
 (cd notification-service && ./mvnw test)
 ```
 
-Most tests are plain unit tests with mocks, plus `@WebMvcTest` controller tests. The PostgreSQL repository tests and the Redis rate-limit and idempotency tests start real containers with Testcontainers, and run the real Flyway migrations - so they need Docker. Without Docker they're skipped, not failed.
+Most tests are plain unit tests with mocks, plus `@WebMvcTest` controller tests. The PostgreSQL repository and idempotency tests and the Redis rate-limit tests start real containers with Testcontainers, and run the real Flyway migrations - so they need Docker. Without Docker they're skipped, not failed.
 
 ## Connecting to the database
 

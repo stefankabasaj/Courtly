@@ -22,7 +22,7 @@ Built with Java 21, Spring Boot 4.1, and PostgreSQL 16. Payments are simulated, 
 
 See the [architecture diagrams](./Courtly/docs/architecture.md) for the runtime components and reservation event flow.
 
-The local Docker Compose stack runs two API replicas behind nginx. PostgreSQL stores the application data. Redis handles login limits and payment idempotency.
+The local Docker Compose stack runs two API replicas behind nginx. PostgreSQL stores the application data. Redis handles login limits. PostgreSQL stores payment replay records with payment state.
 
 Booking changes and outbox events are saved in the same database transaction. A publisher forwards the events to Kafka, and the notification service consumes them to send emails. Delivery is at least once; the notification service tracks sent event IDs in Redis. The [design notes](./Courtly/docs/decisions.md) cover the failure cases and limitations.
 
@@ -32,7 +32,7 @@ Prometheus collects metrics from both services. Grafana includes a provisioned d
 
 **Preventing double bookings.** An availability check alone can't stop two requests from taking the same slot. A PostgreSQL exclusion constraint rejects overlapping reservations even when requests reach different API replicas. [Migration](./Courtly/src/main/resources/db/migration/V2__fix_admin_password_and_overlap_constraint.sql)
 
-**Retrying payments.** A row lock on the booking serializes payment attempts. Redis claims idempotency keys for one minute and caches completed responses for 24 hours. Only the claim owner can publish or release the cached response. A crash after the database commit can still prevent response replay; the design notes explain this limit. [Concurrency test](./Courtly/src/test/java/com/stefankabasaj/courtly/service/PaymentConcurrencyTest.java)
+**Retrying payments.** A row lock on the booking serializes payment attempts. The idempotency fingerprint and response commit with the simulated payment in PostgreSQL and are retained for 24 hours. Concurrent duplicates wait for the first transaction and replay its result. [Concurrency test](./Courtly/src/test/java/com/stefankabasaj/courtly/service/PaymentConcurrencyTest.java)
 
 **Publishing events.** The transactional outbox keeps booking updates and event records together. Publishing to Kafka happens separately, so a broker outage doesn't discard the event record. [Outbox publisher](./Courtly/src/main/java/com/stefankabasaj/courtly/event/OutboxPublisher.java)
 

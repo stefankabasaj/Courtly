@@ -5,108 +5,95 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stefankabasaj.courtly.exception.BusinessException;
 import com.stefankabasaj.courtly.exception.ConflictException;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
-import java.util.List;
-import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
- * Claims a request key in Redis and replays its completed response on retries.
- * Keys are scoped per caller and checked against a request fingerprint. An
- * unfinished claim expires after one minute; completed responses live for 24 hours.
+ * Persists the request fingerprint and response in the same transaction as the
+ * simulated payment. A competing insert waits for the first transaction to
+ * commit or roll back. There is no cache lease or post-commit replay write.
  */
 @Component
 @RequiredArgsConstructor
 public class IdempotencyService {
 
-    static final String KEY_PREFIX = "courtly:idempotency:";
-    static final Duration IN_PROGRESS_TTL = Duration.ofMinutes(1);
-    static final Duration RESULT_TTL = Duration.ofHours(24);
-
     private static final Pattern VALID_KEY = Pattern.compile("[A-Za-z0-9_-]{8,100}");
 
-    // A worker may finish after its claim expires. Only the current owner may mutate the key.
-    private static final DefaultRedisScript<Long> COMPLETE = new DefaultRedisScript<>("""
-            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-            redis.call('SET', KEYS[1], ARGV[2], 'PX', ARGV[3])
-            return 1
-            """, Long.class);
-
-    private static final DefaultRedisScript<Long> RELEASE = new DefaultRedisScript<>("""
-            if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
-            return redis.call('DEL', KEYS[1])
-            """, Long.class);
-
-    private final StringRedisTemplate redis;
+    private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
 
     public record Outcome<T>(T result, boolean replayed) {}
+    record Entry(String fingerprint, String response) {}
 
-    record Entry(String fingerprint, String result, String owner) {
-        boolean isCompleted() {
-            return result != null;
-        }
-    }
-
-    /**
-     * @param scope       caller and operation namespace, for example "payment:<userId>"
-     * @param fingerprint request identity used to reject key reuse with different input
-     */
+    @Transactional
     public <T> Outcome<T> execute(String scope, String key, String fingerprint, Class<T> type, Supplier<T> action) {
         if (key == null || !VALID_KEY.matcher(key).matches()) {
             throw new BusinessException("Idempotency-Key must be 8-100 characters: letters, digits, '-' or '_'.");
         }
-        String redisKey = KEY_PREFIX + scope + ":" + key;
 
-        String claim = toJson(new Entry(fingerprint, null, UUID.randomUUID().toString()));
-        Boolean claimed = redis.opsForValue().setIfAbsent(redisKey, claim, IN_PROGRESS_TTL);
-        if (!Boolean.TRUE.equals(claimed)) {
-            return replay(redisKey, fingerprint, type);
-        }
+        // A key may be reused only after the documented retention period.
+        jdbc.update("""
+                delete from courtly.payment_idempotency
+                where scope = ? and request_key = ? and expires_at <= clock_timestamp()
+                """, scope, key);
+        int claimed = jdbc.update("""
+                insert into courtly.payment_idempotency (scope, request_key, fingerprint, expires_at)
+                values (?, ?, ?, clock_timestamp() + interval '24 hours')
+                on conflict (scope, request_key) do nothing
+                """, scope, key, fingerprint);
 
-        T result;
-        try {
-            result = action.get();
-        } catch (RuntimeException e) {
-            // Release only this worker's claim; preserve the original failure.
-            try {
-                redis.execute(RELEASE, List.of(redisKey), claim);
-            } catch (RuntimeException cleanupFailure) {
-                e.addSuppressed(cleanupFailure);
+        if (claimed == 0) {
+            var entries = jdbc.query("""
+                    select fingerprint, response from courtly.payment_idempotency
+                    where scope = ? and request_key = ? and expires_at > clock_timestamp()
+                    for update
+                    """, (rs, row) -> new Entry(rs.getString(1), rs.getString(2)), scope, key);
+            if (entries.isEmpty() || entries.getFirst().response() == null) {
+                throw new ConflictException("Please retry this request.");
             }
-            throw e;
+            Entry entry = entries.getFirst();
+            if (!entry.fingerprint().equals(fingerprint)) {
+                throw new BusinessException("This Idempotency-Key was already used for a different request.");
+            }
+            return new Outcome<>(fromJson(entry.response(), type), true);
         }
-        redis.execute(COMPLETE, List.of(redisKey), claim,
-                toJson(new Entry(fingerprint, toJson(result), null)), Long.toString(RESULT_TTL.toMillis()));
+
+        T result = action.get();
+        int updated = jdbc.update("""
+                update courtly.payment_idempotency
+                set response = ?, expires_at = clock_timestamp() + interval '24 hours'
+                where scope = ? and request_key = ?
+                """, toJson(result), scope, key);
+        if (updated != 1) {
+            throw new IllegalStateException("Payment replay record was not persisted");
+        }
         return new Outcome<>(result, false);
     }
 
-    private <T> Outcome<T> replay(String redisKey, String fingerprint, Class<T> type) {
-        String stored = redis.opsForValue().get(redisKey);
-        if (stored == null) {
-            // The claim may expire between SET NX and GET; ask the caller to retry.
-            throw new ConflictException("Please retry this request.");
-        }
-        Entry entry = fromJson(stored, Entry.class);
-        if (!entry.fingerprint().equals(fingerprint)) {
-            throw new BusinessException("This Idempotency-Key was already used for a different request.");
-        }
-        if (!entry.isCompleted()) {
-            throw new ConflictException("A request with this Idempotency-Key is still being processed.");
-        }
-        return new Outcome<>(fromJson(entry.result(), type), true);
+    /** Bounded cleanup; replicas skip rows locked by active requests. */
+    @Scheduled(fixedDelay = 60 * 60 * 1000)
+    @Transactional
+    public void deleteExpired() {
+        jdbc.update("""
+                delete from courtly.payment_idempotency
+                where (scope, request_key) in (
+                    select scope, request_key from courtly.payment_idempotency
+                    where expires_at <= clock_timestamp()
+                    order by expires_at limit 1000 for update skip locked
+                )
+                """);
     }
 
     private String toJson(Object value) {
         try {
             return objectMapper.writeValueAsString(value);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Could not serialize " + value.getClass().getSimpleName(), e);
+            throw new IllegalStateException("Could not serialize payment response", e);
         }
     }
 
@@ -114,7 +101,7 @@ public class IdempotencyService {
         try {
             return objectMapper.readValue(json, type);
         } catch (JsonProcessingException e) {
-            throw new IllegalStateException("Corrupt idempotency entry", e);
+            throw new IllegalStateException("Corrupt payment replay record", e);
         }
     }
 }

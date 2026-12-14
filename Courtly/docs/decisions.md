@@ -92,7 +92,7 @@ The IP is the socket's remote address, not `X-Forwarded-For`, because a client c
 
 `docker compose` runs two app replicas behind nginx. It's mostly here to keep the app honest about state: anything kept in one instance's memory is a bug the moment there are two, and the smoke test runs every check through the load balancer.
 
-JWT authentication does not depend on an HTTP session. Login counters and idempotency entries live in Redis. Expiry jobs coordinate through PostgreSQL row locks, and outbox publishers use a PostgreSQL advisory lock so only one instance publishes a batch at a time.
+JWT authentication does not depend on an HTTP session. Login counters live in Redis; payment idempotency entries live in PostgreSQL. Expiry jobs coordinate through PostgreSQL row locks, and outbox publishers use a PostgreSQL advisory lock so only one instance publishes a batch at a time.
 
 ## Opening hours and availability
 
@@ -104,9 +104,9 @@ The grid is built from one query for the whole day. A slot is taken if any PENDI
 
 The booking row lock and payment constraint protect stored payment state. An `Idempotency-Key` adds response replay: a client that times out can retry the same request and receive its completed result rather than making another payment attempt. Payments here are simulated; integrating a real provider would also require provider-side idempotency and reconciliation.
 
-The key is scoped to the payer and claimed in Redis using `SET NX`. Concurrent duplicates receive 409 while the claim is active; a different fingerprint is rejected. The claim expires after one minute and completed responses are retained for 24 hours. Each claim has a unique owner. Atomic compare-and-set and compare-and-delete scripts prevent a worker whose lease expired from overwriting or deleting a successor's response.
+The key is scoped to the payer. PostgreSQL claims it with an insert guarded by a primary key. Concurrent duplicates wait for the first transaction to commit or roll back; a different fingerprint is rejected. Completed responses expire after 24 hours.
 
-The lease does not guarantee that a slow operation runs only once. The database booking lock remains the authority for simulated payment state. If the process dies after committing a successful payment but before caching its result, a retry may find a confirmed booking rather than receive the original response. A real provider would require its own idempotency and reconciliation.
+The replay record, booking update, payment and outbox event commit together. A rollback removes the claim and allows a retry. The V8 upgrade does not import previously cached Redis responses; drain old API instances before switching to the new version. A real provider still requires provider-side idempotency and reconciliation.
 
 ## Monitoring
 
