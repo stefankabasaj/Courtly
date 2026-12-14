@@ -32,6 +32,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -54,9 +56,9 @@ jobs:
       - name: Verify release package checksum
         working-directory: ${{ matrix.context }}/ci-artifacts
         run: sha256sum -c app.jar.sha256
-      - name: Build and publish commit image
+      - name: Build commit image
+        id: build
         env:
-          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           IMAGE_SUFFIX: ${{ matrix.image }}
           BUILD_CONTEXT: ${{ matrix.context }}
         shell: bash
@@ -68,6 +70,34 @@ jobs:
             --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
             -t "$image:$tag" "$BUILD_CONTEXT"
+          mkdir -p release-reports
+          printf 'name=%s\ntag=%s\n' "$image" "$image:$tag" >> "$GITHUB_OUTPUT"
+      - name: Generate SPDX software bill of materials
+        uses: anchore/sbom-action@e22c389904149dbc22b58101806040fa8d37a610 # v0, Syft 1.42.3
+        with:
+          image: docker:${{ steps.build.outputs.tag }}
+          format: spdx-json
+          output-file: release-reports/${{ matrix.image }}.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+          dependency-snapshot: false
+      - name: Validate SBOM
+        env:
+          SBOM: release-reports/${{ matrix.image }}.spdx.json
+        run: jq -e '(.spdxVersion | startswith("SPDX-")) and (.packages | type == "array" and length > 0)' "$SBOM" >/dev/null
+      - name: Publish scanned image
+        id: publish
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ steps.build.outputs.name }}
+          IMAGE_TAG: ${{ steps.build.outputs.tag }}
+          IMAGE_SUFFIX: ${{ matrix.image }}
+          BUILD_CONTEXT: ${{ matrix.context }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="$IMAGE"
+          tag="${IMAGE_TAG##*:}"
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           docker push "$image:$tag"
@@ -81,11 +111,27 @@ jobs:
           jq -n --arg commit "$GITHUB_SHA" --arg image "$digest" --arg tag "$image:$tag" --arg package_sha "$package_sha" \
             '{commit: $commit, image: $image, tag: $tag, package_sha256: (if $package_sha == "" then null else $package_sha end)}' \
             > "release-reports/$IMAGE_SUFFIX.json"
+          printf 'digest=%s\n' "${digest##*@}" >> "$GITHUB_OUTPUT"
           printf 'Published %s\n' "$digest"
-      - name: Upload image release manifest
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ steps.build.outputs.name }}
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          push-to-registry: true
+      - name: Attest SPDX SBOM
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-name: ${{ steps.build.outputs.name }}
+          subject-digest: ${{ steps.publish.outputs.digest }}
+          sbom-path: release-reports/${{ matrix.image }}.spdx.json
+          push-to-registry: true
+      - name: Upload image release manifest and SBOM
         uses: actions/upload-artifact@v4
         with:
           name: release-manifest-${{ matrix.image }}
-          path: release-reports/${{ matrix.image }}.json
+          path: |
+            release-reports/${{ matrix.image }}.json
+            release-reports/${{ matrix.image }}.spdx.json
           if-no-files-found: error
           retention-days: 30
