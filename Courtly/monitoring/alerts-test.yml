@@ -1,0 +1,36 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="courtly-api",uri="/api/v1/courts",status="200"}'
+        values: '0+100x70'
+      - series: 'http_server_requests_seconds_count{job="courtly-api",uri="/api/v1/courts",status="500"}'
+        values: '0+5x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: ApiFastErrorBudgetBurn
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+            exp_annotations:
+              summary: "API error budget is burning rapidly"
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="courtly-api",uri="/api/v1/courts",status="200"}'
+        values: '0+1000x70'
+      - series: 'http_server_requests_seconds_count{job="courtly-api",uri="/api/v1/courts",status="500"}'
+        values: '0+1x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: ApiFastErrorBudgetBurn
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'http_server_requests_seconds_count{job="courtly-api",uri="/api/v1/courts",status="500"}'
+        values: '0+1x70'
+    alert_rule_test:
+      - eval_time: 65m
+        alertname: ApiFastErrorBudgetBurn
+        exp_alerts: []

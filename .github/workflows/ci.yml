@@ -161,6 +161,11 @@ jobs:
       - name: Test smoke and recovery helpers
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
+      - name: Validate Prometheus alert rules
+        run: |
+          docker run --rm -v "$PWD/monitoring:/rules:ro" -w /rules --entrypoint /bin/promtool prom/prometheus:v3.5.0 check rules alerts.yml
+          docker run --rm -v "$PWD/monitoring:/rules:ro" -w /rules --entrypoint /bin/promtool prom/prometheus:v3.5.0 test rules alerts-test.yml
+
       - name: Run smoke test
         run: ./scripts/smoke-test.sh
 

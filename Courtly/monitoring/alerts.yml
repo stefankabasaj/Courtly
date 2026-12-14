@@ -84,3 +84,23 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "Database connection acquisition timed out on {{ $labels.instance }}"
+
+      # Provisional 99.9% backend request-success SLO. This does not include
+      # proxy failures or requests that never reach the API.
+      - alert: ApiFastErrorBudgetBurn
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{job="courtly-api",uri=~"/api/v1/.*",uri!="/api/v1/health",status=~"5.."}[5m]))
+            / sum(rate(http_server_requests_seconds_count{job="courtly-api",uri=~"/api/v1/.*",uri!="/api/v1/health"}[5m])) > 0.0144
+          )
+          and
+          (
+            sum(rate(http_server_requests_seconds_count{job="courtly-api",uri=~"/api/v1/.*",uri!="/api/v1/health",status=~"5.."}[1h]))
+            / sum(rate(http_server_requests_seconds_count{job="courtly-api",uri=~"/api/v1/.*",uri!="/api/v1/health"}[1h])) > 0.0144
+          )
+          and
+          (sum(increase(http_server_requests_seconds_count{job="courtly-api",uri=~"/api/v1/.*",uri!="/api/v1/health"}[5m])) >= 100)
+        for: 2m
+        labels: { severity: critical }
+        annotations:
+          summary: "API error budget is burning rapidly"

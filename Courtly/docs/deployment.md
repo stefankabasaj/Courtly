@@ -74,3 +74,7 @@ Set JAVA_GC_LOGGING to a JVM unified logging option, e.g. -Xlog:gc*,safepoint:st
 ## Performance quality gate
 
 The full-stack CI now enforces initial absolute budgets: all 120 burst reads must pass, burst p95 <= 750 ms, sustained p95 <= 250 ms, at least 15 successful reads/second over the configured 15–300 second test, zero request errors, stable containers, and a successful restore report. These intentionally generous thresholds catch severe regressions on shared runners; they are not production SLOs or relative baseline comparisons. The release workflow depends on the same CI. A JSON gate report records failed checks without request data. Tighten budgets only after collecting repeated measurements and use representative production-like workloads for capacity planning.
+
+## Error budget monitoring
+
+The provisional backend success target is 99.9% of observed API requests (5xx counted as failures). ApiFastErrorBudgetBurn alerts when both 5-minute and 1-hour error ratios exceed 1.44%, with at least 100 observed requests in the short window. CI runs promtool syntax and synthetic alert tests for high burn, normal traffic and low volume. This is not an externally measured availability SLO: proxy errors, unreachable services and requests that never arrive need independent edge metrics and synthetic probes. Configure Alertmanager delivery and on-call ownership before treating alerts as an operational commitment.
