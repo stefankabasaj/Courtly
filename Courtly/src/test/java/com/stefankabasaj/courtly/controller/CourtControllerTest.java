@@ -10,6 +10,7 @@ import com.stefankabasaj.courtly.entity.Court;
 import com.stefankabasaj.courtly.exception.ConflictException;
 import com.stefankabasaj.courtly.exception.ResourceNotFoundException;
 import com.stefankabasaj.courtly.security.JwtService;
+import com.stefankabasaj.courtly.repository.UserRepository;
 import com.stefankabasaj.courtly.security.AuthenticatedUser;
 import com.stefankabasaj.courtly.service.CourtService;
 import org.junit.jupiter.api.DisplayName;
@@ -51,6 +52,7 @@ class CourtControllerTest {
     @MockitoBean CourtService courtService;
     @MockitoBean CourtAvailabilityService availabilityService;
     @MockitoBean JwtService   jwtService;
+    @MockitoBean UserRepository userRepository;
 
     private final CourtResponse sample = new CourtResponse(
             UUID.randomUUID(), "Court A", "CLAY", new BigDecimal("25.00"), true);

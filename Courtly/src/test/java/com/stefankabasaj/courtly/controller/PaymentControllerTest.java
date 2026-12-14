@@ -8,6 +8,7 @@ import com.stefankabasaj.courtly.exception.ResourceNotFoundException;
 import com.stefankabasaj.courtly.idempotency.IdempotencyService;
 import com.stefankabasaj.courtly.security.AuthenticatedUser;
 import com.stefankabasaj.courtly.security.JwtService;
+import com.stefankabasaj.courtly.repository.UserRepository;
 import com.stefankabasaj.courtly.service.PaymentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,6 +52,7 @@ class PaymentControllerTest {
 
     @MockitoBean PaymentService paymentService;
     @MockitoBean JwtService     jwtService;
+    @MockitoBean UserRepository userRepository;
     @MockitoBean IdempotencyService idempotency;
 
     private UUID bookingId;

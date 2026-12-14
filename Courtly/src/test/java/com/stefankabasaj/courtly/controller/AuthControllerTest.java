@@ -9,6 +9,7 @@ import com.stefankabasaj.courtly.dto.response.UserResponse;
 import com.stefankabasaj.courtly.exception.ConflictException;
 import com.stefankabasaj.courtly.exception.TooManyRequestsException;
 import com.stefankabasaj.courtly.security.JwtService;
+import com.stefankabasaj.courtly.repository.UserRepository;
 import com.stefankabasaj.courtly.service.AuthService;
 import org.junit.jupiter.api.DisplayName;
 import org.springframework.test.context.ActiveProfiles;
@@ -41,6 +42,7 @@ class AuthControllerTest {
 
     @MockitoBean AuthService authService;
     @MockitoBean JwtService  jwtService;
+    @MockitoBean UserRepository userRepository;
 
     @Test
     @DisplayName("POST /auth/register - 201 with user data")

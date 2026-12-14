@@ -4,6 +4,7 @@ import com.stefankabasaj.courtly.config.SecurityConfig;
 import com.stefankabasaj.courtly.dto.response.UserResponse;
 import com.stefankabasaj.courtly.security.AuthenticatedUser;
 import com.stefankabasaj.courtly.security.JwtService;
+import com.stefankabasaj.courtly.repository.UserRepository;
 import com.stefankabasaj.courtly.service.AuthService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -36,6 +37,7 @@ class UserControllerTest {
 
     @MockitoBean AuthService authService;
     @MockitoBean JwtService  jwtService;
+    @MockitoBean UserRepository userRepository;
 
     @Test
     @DisplayName("GET /users/me - the logged-in user")

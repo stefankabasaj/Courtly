@@ -10,6 +10,7 @@ import com.stefankabasaj.courtly.exception.ConflictException;
 import com.stefankabasaj.courtly.exception.ResourceNotFoundException;
 import com.stefankabasaj.courtly.security.AuthenticatedUser;
 import com.stefankabasaj.courtly.security.JwtService;
+import com.stefankabasaj.courtly.repository.UserRepository;
 import com.stefankabasaj.courtly.service.BookingService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -50,6 +51,7 @@ class BookingControllerTest {
 
     @MockitoBean BookingService bookingService;
     @MockitoBean JwtService     jwtService;
+    @MockitoBean UserRepository userRepository;
 
     private UUID userId;
     private BookingResponse sample;

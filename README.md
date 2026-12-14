@@ -10,7 +10,7 @@ Built with Java 21, Spring Boot 4.1, and PostgreSQL 16. Payments are simulated, 
 
 ## What it handles
 
-- Registration and login with JWT authentication and user/admin roles.
+- Registration and login with JWT authentication, user/admin roles and per-request account status checks.
 - Court availability, reservations and cancellations.
 - Overlapping booking requests, rejected by a PostgreSQL exclusion constraint.
 - Simulated payments, concurrent retries and idempotency keys.

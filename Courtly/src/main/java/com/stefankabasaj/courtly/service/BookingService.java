@@ -56,7 +56,7 @@ public class BookingService {
         Court court = courtRepository.findById(request.courtId())
                 .orElseThrow(() -> new ResourceNotFoundException("Court", request.courtId()));
 
-        // JWT authentication does not check account status in the database.
+        // Recheck account status when creating a reservation.
         if (!user.isActive()) {
             throw new BusinessException("This account has been deactivated. Please contact support.");
         }

@@ -1,5 +1,7 @@
 package com.stefankabasaj.courtly.security;
 
+import com.stefankabasaj.courtly.entity.User;
+import com.stefankabasaj.courtly.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,6 +26,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final String BEARER_PREFIX = "Bearer ";
 
     private final JwtService jwtService;
+    private final UserRepository userRepository;
 
     @Override
     protected void doFilterInternal(
@@ -39,7 +42,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             // Invalid tokens leave the request unauthenticated; the security chain handles the response.
             jwtService.parseToken(header.substring(BEARER_PREFIX.length()))
-                    .ifPresent(principal -> authenticate(principal, request));
+                    .ifPresent(principal -> userRepository.findById(principal.userId())
+                            .filter(User::isActive)
+                            .filter(user -> user.getRole().name().equals(principal.role()))
+                            .ifPresent(user -> authenticate(
+                                    new AuthenticatedUser(user.getId(), user.getEmail(), user.getRole().name()), request)));
         }
 
         chain.doFilter(request, response);
