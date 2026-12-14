@@ -231,6 +231,28 @@ class BookingServiceTest {
         assertThat(response.totalPrice()).isEqualByComparingTo("50.00");
     }
 
+    @Test
+    void rejectsIncompleteHistoryCursor() {
+        assertThatThrownBy(() -> bookingService.getBookingHistory(user.getId(), 20,
+                java.time.Instant.now(), null)).isInstanceOf(BusinessException.class);
+        verifyNoInteractions(bookingRepository);
+    }
+
+    @Test
+    void historyUsesBoundedLookaheadAndReturnsLastVisibleCursor() {
+        Booking first = buildBooking(Booking.BookingStatus.PENDING);
+        Booking second = buildBooking(Booking.BookingStatus.PENDING);
+        first.setCreatedAt(java.time.Instant.parse("2030-01-01T00:00:00Z"));
+        when(bookingRepository.findHistoryFirst(user.getId(), PageRequest.of(0, 2)))
+                .thenReturn(List.of(first, second));
+
+        var result = bookingService.getBookingHistory(user.getId(), 1, null, null);
+
+        assertThat(result.content()).hasSize(1);
+        assertThat(result.nextCursor().id()).isEqualTo(first.getId());
+        assertThat(result.nextCursor().createdAt()).isEqualTo(first.getCreatedAt());
+    }
+
     @Nested @DisplayName("getBookingById")
     class GetById {
 

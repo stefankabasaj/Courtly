@@ -140,6 +140,25 @@ class BookingRepositoryPostgresTest extends PostgresRepositoryTest {
                 .containsExactlyElementsOf(expected);
     }
 
+    @Test
+    void historyCursorTraversesEqualTimestampsWithoutDuplicates() {
+        Booking first = bookings.saveAndFlush(booking(court, 8, 9, Booking.BookingStatus.PENDING));
+        Booking second = bookings.saveAndFlush(booking(court, 9, 10, Booking.BookingStatus.PENDING));
+        Instant timestamp = Instant.parse("2026-01-01T00:00:00Z");
+        jdbc.update("UPDATE courtly.bookings SET created_at = ? WHERE user_id = ?",
+                timestamp.atOffset(ZoneOffset.UTC), user.getId());
+
+        List<UUID> expected = java.util.stream.Stream.of(first.getId(), second.getId())
+                .sorted(java.util.Comparator.comparing(UUID::toString)).toList();
+        var limit = org.springframework.data.domain.PageRequest.of(0, 1);
+        assertThat(bookings.findHistoryFirst(user.getId(), limit)).extracting(Booking::getId)
+                .containsExactly(expected.getFirst());
+        assertThat(bookings.findHistoryAfter(user.getId(), timestamp, expected.getFirst(), limit))
+                .extracting(Booking::getId).containsExactly(expected.getLast());
+        assertThat(bookings.findHistoryAfter(user.getId(), timestamp, expected.getLast(), limit)).isEmpty();
+        assertThat(bookings.findHistoryFirst(UUID.randomUUID(), limit)).isEmpty();
+    }
+
     // --- two instances at once ----------------------------------------------------
 
     @Test

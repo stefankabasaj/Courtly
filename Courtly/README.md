@@ -70,11 +70,14 @@ Times are the courts' local time (`APP_TIMEZONE`, default `Europe/Belgrade`) and
 | Method | Path | Who | Notes |
 |---|---|---|---|
 | POST | `/api/v1/bookings` | user | 1-4h, on the hour, within opening hours (default 07:00-23:00) |
-| GET | `/api/v1/bookings/my` | user | own bookings |
+| GET | `/api/v1/bookings/my` | user | legacy unpaginated history |
+| GET | `/api/v1/bookings/my/history?size=20` | user | cursor-paginated history, max 100 |
 | GET | `/api/v1/bookings/{id}` | user/admin | users see own only |
 | PATCH | `/api/v1/bookings/{id}/cancel` | user | 2h notice, PENDING only |
 | PATCH | `/api/v1/bookings/{id}/admin-cancel` | admin | reason required |
 | GET | `/api/v1/bookings?page=0&size=20` | admin | all bookings, newest first, max 100 per page |
+
+For new clients, use the bounded history endpoint. Pass `nextCursor.createdAt` and `nextCursor.id` as `afterCreatedAt` and `afterId` on the next request (URL-encoded). Stop when `nextCursor` is absent or null. The cursor is scoped by the authenticated user, and ordering is newest first with an ID tie-breaker. The legacy array endpoint remains for compatibility.
 
 ### Payments
 

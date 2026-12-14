@@ -4,6 +4,7 @@ import com.stefankabasaj.courtly.dto.request.AdminCancelRequest;
 import com.stefankabasaj.courtly.dto.request.BookingRequest;
 import com.stefankabasaj.courtly.dto.request.CancelBookingRequest;
 import com.stefankabasaj.courtly.dto.response.BookingResponse;
+import com.stefankabasaj.courtly.dto.response.BookingHistoryResponse;
 import com.stefankabasaj.courtly.dto.response.PageResponse;
 import com.stefankabasaj.courtly.security.AuthenticatedUser;
 import com.stefankabasaj.courtly.service.BookingService;
@@ -17,6 +18,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -41,7 +43,16 @@ public class BookingController {
         return ResponseEntity.ok(bookingService.getMyBookings(principal.userId()));
     }
 
-    // pass the caller down so the service can do the ownership check
+    @GetMapping("/my/history")
+    public ResponseEntity<BookingHistoryResponse> getHistory(
+            @AuthenticationPrincipal AuthenticatedUser principal,
+            @RequestParam(defaultValue = "20") @Min(1) @Max(100) int size,
+            @RequestParam(required = false) Instant afterCreatedAt,
+            @RequestParam(required = false) UUID afterId) {
+        return ResponseEntity.ok(bookingService.getBookingHistory(principal.userId(), size, afterCreatedAt, afterId));
+    }
+
+    // The service checks booking ownership.
     @GetMapping("/{id}")
     public ResponseEntity<BookingResponse> getById(
             @PathVariable UUID id,

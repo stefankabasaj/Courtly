@@ -5,6 +5,7 @@ import com.stefankabasaj.courtly.dto.request.AdminCancelRequest;
 import com.stefankabasaj.courtly.dto.request.BookingRequest;
 import com.stefankabasaj.courtly.dto.request.CancelBookingRequest;
 import com.stefankabasaj.courtly.dto.response.BookingResponse;
+import com.stefankabasaj.courtly.dto.response.BookingHistoryResponse;
 import com.stefankabasaj.courtly.dto.response.PageResponse;
 import com.stefankabasaj.courtly.entity.Booking;
 import com.stefankabasaj.courtly.entity.Court;
@@ -29,6 +30,7 @@ import org.springframework.util.StringUtils;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.Instant;
 import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
@@ -104,6 +106,28 @@ public class BookingService {
                 .stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public BookingHistoryResponse getBookingHistory(UUID userId, int size, Instant afterCreatedAt, UUID afterId) {
+        if (size < 1 || size > 100) {
+            throw new BusinessException("History page size must be between 1 and 100.");
+        }
+        if ((afterCreatedAt == null) != (afterId == null)) {
+            throw new BusinessException("Both cursor fields must be provided together.");
+        }
+        PageRequest limit = PageRequest.of(0, size + 1);
+        List<Booking> rows = afterCreatedAt == null
+                ? bookingRepository.findHistoryFirst(userId, limit)
+                : bookingRepository.findHistoryAfter(userId, afterCreatedAt, afterId, limit);
+        boolean hasMore = rows.size() > size;
+        List<Booking> page = rows.subList(0, Math.min(size, rows.size()));
+        BookingHistoryResponse.Cursor next = null;
+        if (hasMore) {
+            Booking last = page.getLast();
+            next = new BookingHistoryResponse.Cursor(last.getCreatedAt(), last.getId());
+        }
+        return new BookingHistoryResponse(page.stream().map(this::toResponse).toList(), next);
     }
 
     @Transactional(readOnly = true)

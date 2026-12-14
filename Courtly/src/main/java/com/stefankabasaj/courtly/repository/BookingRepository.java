@@ -42,6 +42,23 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
         """)
     List<Booking> findByUserIdWithDetails(@Param("userId") UUID userId);
 
+    @Query("""
+        SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.court
+        WHERE b.user.id = :userId
+        ORDER BY b.createdAt DESC, b.id ASC
+        """)
+    List<Booking> findHistoryFirst(@Param("userId") UUID userId, Pageable limit);
+
+    @Query("""
+        SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.court
+        WHERE b.user.id = :userId
+          AND (b.createdAt < :afterCreatedAt OR (b.createdAt = :afterCreatedAt AND b.id > :afterId))
+        ORDER BY b.createdAt DESC, b.id ASC
+        """)
+    List<Booking> findHistoryAfter(@Param("userId") UUID userId,
+                                   @Param("afterCreatedAt") Instant afterCreatedAt,
+                                   @Param("afterId") UUID afterId, Pageable limit);
+
     // Use an explicit count query and a stable tie-breaker for pagination.
     @Query(
         value      = "SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.court ORDER BY b.createdAt DESC, b.id",
