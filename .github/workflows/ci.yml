@@ -164,6 +164,9 @@ jobs:
       - name: Run smoke test
         run: ./scripts/smoke-test.sh
 
+      - name: Enforce performance and recovery budgets
+        run: python3 scripts/quality_gate.py
+
       - name: Upload load smoke report
         uses: actions/upload-artifact@v7
         if: always()
@@ -173,5 +176,6 @@ jobs:
             Courtly/test-results/load-report.json
             Courtly/test-results/restore-report.json
             Courtly/test-results/endurance-report.json
+            Courtly/test-results/quality-gate-report.json
           if-no-files-found: ignore
           retention-days: 14
