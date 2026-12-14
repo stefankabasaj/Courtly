@@ -79,15 +79,9 @@ SQL
 
 # Emit only the names of missing, extra or changed objects, never hashes or data.
 report_differences() {
-    awk -F '|' '
-        NR == FNR { expected[$1] = $0; next }
-        {
-            if (!($1 in expected)) print "Unexpected object: " $1
-            else if (expected[$1] != $0) print "Changed object: " $1
-            delete expected[$1]
-        }
-        END { for (key in expected) print "Missing object: " key }
-    ' "$1" "$2" | LC_ALL=C sort >&2
+    local helper
+    helper="$(dirname "${BASH_SOURCE[0]}")/restore-diff.awk"
+    awk -f "$helper" "$1" "$2" | LC_ALL=C sort >&2
 }
 
 fixture_ok=$(psql_db "$source_db" <<'SQL'

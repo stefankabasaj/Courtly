@@ -137,8 +137,8 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Test endurance report helpers
-        run: python3 -m unittest discover -s scripts -p test_endurance.py
+      - name: Test smoke and recovery helpers
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
 
       - name: Run smoke test
         run: ./scripts/smoke-test.sh
