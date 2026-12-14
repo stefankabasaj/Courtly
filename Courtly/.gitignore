@@ -26,3 +26,10 @@ logs/
 
 # Maven wrapper internal
 .mvn/timing.properties
+
+# Local verification reports and database archives
+*.dump
+*.dump.gz
+*.backup
+*.sql.gz
+test-results/

@@ -48,3 +48,9 @@ The Compose proxy uses Docker's embedded DNS with a five-second cache and a shar
 When all API replicas stop, the proxy may return 502 (connection failure) or 504 (upstream connection timeout). The smoke test requires either status within a ten-second client deadline; it does not treat the complete outage as healthy.
 
 Valid registration and login requests are counted before password hashing, using shared Redis counters per client IP (AUTH_REGISTRATIONS_PER_MINUTE=10, AUTH_LOGINS_PER_MINUTE=60). The existing failed-login limits remain independent. A fixed 60-second window starts with the first request. Trusted proxy configuration is required; shared NATs may require tuning. Invalid request bodies are not counted by this controller-level limiter. Use edge limits for volumetric traffic and malformed requests.
+
+## Automated restore verification
+
+CI stops application writers after creating representative synthetic records, takes a custom-format PostgreSQL dump, and restores into a newly created database on the disposable PostgreSQL instance. The check compares row counts and deterministic hashes of all application tables (including Flyway history), plus constraints and index definitions. It also detects source changes during verification. The temporary database and private dump files are removed; only a summary containing elapsed time and table count is uploaded. Never run the fixture verifier against production data. It deliberately uses whole-table aggregation suitable only for small fixtures.
+
+For production, use encrypted off-host backups, access-controlled retention, monitored backup freshness, and recovery drills on an independent instance. Document and measure RPO and RTO, verify roles and grants separately, and exercise point-in-time recovery with WAL archiving if required. The CI check is not a production backup schedule or a full infrastructure recovery drill.

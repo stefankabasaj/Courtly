@@ -552,5 +552,7 @@ case "$CODE" in
     *) fail "expected HTTP 502 or 504 after stopping all replicas, got $CODE" ;;
 esac
 
+bash scripts/verify-restore.sh --disposable -p courtly-smoke
+
 echo
 echo "Smoke test passed."

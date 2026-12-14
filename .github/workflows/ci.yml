@@ -144,7 +144,9 @@ jobs:
         uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: load-smoke-report
-          path: Courtly/test-results/load-report.json
+          name: smoke-verification-reports
+          path: |
+            Courtly/test-results/load-report.json
+            Courtly/test-results/restore-report.json
           if-no-files-found: ignore
           retention-days: 14
