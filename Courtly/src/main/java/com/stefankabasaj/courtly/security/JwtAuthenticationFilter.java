@@ -1,13 +1,19 @@
 package com.stefankabasaj.courtly.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stefankabasaj.courtly.entity.User;
+import com.stefankabasaj.courtly.dto.response.ErrorResponse;
 import com.stefankabasaj.courtly.repository.UserRepository;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -27,6 +33,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtService jwtService;
     private final UserRepository userRepository;
+    private final ObjectMapper objectMapper;
 
     @Override
     protected void doFilterInternal(
@@ -41,12 +48,22 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 && SecurityContextHolder.getContext().getAuthentication() == null) {
 
             // Invalid tokens leave the request unauthenticated; the security chain handles the response.
-            jwtService.parseToken(header.substring(BEARER_PREFIX.length()))
-                    .ifPresent(principal -> userRepository.findById(principal.userId())
-                            .filter(User::isActive)
-                            .filter(user -> user.getRole().name().equals(principal.role()))
-                            .ifPresent(user -> authenticate(
-                                    new AuthenticatedUser(user.getId(), user.getEmail(), user.getRole().name()), request)));
+            try {
+                jwtService.parseToken(header.substring(BEARER_PREFIX.length()))
+                        .ifPresent(principal -> userRepository.findById(principal.userId())
+                                .filter(User::isActive)
+                                .filter(user -> user.getRole().name().equals(principal.role()))
+                                .ifPresent(user -> authenticate(
+                                        new AuthenticatedUser(user.getId(), user.getEmail(), user.getRole().name()), request)));
+            } catch (DataAccessResourceFailureException | CannotCreateTransactionException ex) {
+                SecurityContextHolder.clearContext();
+                response.setStatus(HttpStatus.SERVICE_UNAVAILABLE.value());
+                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+                objectMapper.writeValue(response.getOutputStream(), ErrorResponse.of(
+                        503, "Service Unavailable", "Authentication is temporarily unavailable.",
+                        request.getRequestURI()));
+                return;
+            }
         }
 
         chain.doFilter(request, response);

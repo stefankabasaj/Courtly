@@ -6,6 +6,7 @@ import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Path;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.transaction.CannotCreateTransactionException;
 import com.stefankabasaj.courtly.service.CourtService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.OptimisticLockingFailureException;
@@ -164,9 +165,9 @@ public class GlobalExceptionHandler {
     // the database or Redis is down. 503 tells the client it's us, not them, and that
     // retrying later makes sense. login fails closed on purpose: no Redis means no
     // login limit, so no logins rather than unlimited guessing
-    @ExceptionHandler(DataAccessResourceFailureException.class)
+    @ExceptionHandler({DataAccessResourceFailureException.class, CannotCreateTransactionException.class})
     public ResponseEntity<ErrorResponse> handleBackendDown(
-            DataAccessResourceFailureException ex, HttpServletRequest req) {
+            RuntimeException ex, HttpServletRequest req) {
         log.error("Backend unavailable at {}: {}", req.getRequestURI(), ex.getMessage());
         return error(HttpStatus.SERVICE_UNAVAILABLE, "Service Unavailable",
                 "The service is temporarily unavailable. Please try again in a moment.", req);

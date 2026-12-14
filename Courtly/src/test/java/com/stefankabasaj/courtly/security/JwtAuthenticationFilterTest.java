@@ -1,6 +1,8 @@
 package com.stefankabasaj.courtly.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stefankabasaj.courtly.entity.User;
+import org.springframework.dao.DataAccessResourceFailureException;
 import com.stefankabasaj.courtly.repository.UserRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -20,7 +22,7 @@ class JwtAuthenticationFilterTest {
 
     private final JwtService jwtService = mock(JwtService.class);
     private final UserRepository users = mock(UserRepository.class);
-    private final JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService, users);
+    private final JwtAuthenticationFilter filter = new JwtAuthenticationFilter(jwtService, users, new ObjectMapper().findAndRegisterModules());
     private final UUID id = UUID.randomUUID();
 
     @AfterEach
@@ -55,6 +57,25 @@ class JwtAuthenticationFilterTest {
                 .thenReturn(Optional.of(new AuthenticatedUser(id, "old@example.com", "ADMIN")));
         when(users.findById(id)).thenReturn(Optional.empty());
         runFilter();
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+    }
+
+    @Test
+    void unavailableDatabaseFailsClosedWithServiceUnavailable() throws Exception {
+        when(jwtService.parseToken("token"))
+                .thenReturn(Optional.of(new AuthenticatedUser(id, "old@example.com", "ADMIN")));
+        when(users.findById(id)).thenThrow(new DataAccessResourceFailureException("internal database details"));
+        var request = new MockHttpServletRequest();
+        request.addHeader("Authorization", "Bearer token");
+        var response = new MockHttpServletResponse();
+        var chain = new MockFilterChain();
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(response.getStatus()).isEqualTo(503);
+        assertThat(response.getContentAsString()).contains("Authentication is temporarily unavailable")
+                .doesNotContain("internal database details");
+        assertThat(chain.getRequest()).isNull();
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
     }
 

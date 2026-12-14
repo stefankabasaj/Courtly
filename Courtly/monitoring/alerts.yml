@@ -70,3 +70,17 @@ groups:
         labels: { severity: warning }
         annotations:
           summary: "95% of API requests take up to {{ $value | humanizeDuration }}"
+
+      - alert: DatabaseConnectionPoolWait
+        expr: hikaricp_connections_pending{job="courtly-api"} > 0
+        for: 2m
+        labels: { severity: warning }
+        annotations:
+          summary: "Requests are waiting for database connections on {{ $labels.instance }}"
+          description: "Check slow transactions, database saturation and pool sizing before raising limits."
+
+      - alert: DatabaseConnectionTimeouts
+        expr: increase(hikaricp_connections_timeout_total{job="courtly-api"}[5m]) > 0
+        labels: { severity: warning }
+        annotations:
+          summary: "Database connection acquisition timed out on {{ $labels.instance }}"
