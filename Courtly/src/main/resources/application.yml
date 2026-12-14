@@ -75,6 +75,9 @@ app:
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
   # failed logins before 429 - see LoginAttemptService
   security:
+    admission:
+      registrations-per-minute: ${AUTH_REGISTRATIONS_PER_MINUTE:10}
+      logins-per-minute: ${AUTH_LOGINS_PER_MINUTE:60}
     login:
       max-failures-per-email: ${LOGIN_MAX_FAILURES_PER_EMAIL:5}
       max-failures-per-ip: ${LOGIN_MAX_FAILURES_PER_IP:20}

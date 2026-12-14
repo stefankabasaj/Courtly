@@ -5,6 +5,7 @@ import com.stefankabasaj.courtly.dto.request.RegisterRequest;
 import com.stefankabasaj.courtly.dto.response.AuthResponse;
 import com.stefankabasaj.courtly.dto.response.UserResponse;
 import com.stefankabasaj.courtly.service.AuthService;
+import com.stefankabasaj.courtly.security.AuthAdmissionLimiter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -21,9 +22,11 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final AuthAdmissionLimiter admission;
 
     @PostMapping("/register")
-    public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<UserResponse> register(@Valid @RequestBody RegisterRequest request, HttpServletRequest httpRequest) {
+        admission.registration(httpRequest.getRemoteAddr());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(authService.register(request));
     }
@@ -34,6 +37,7 @@ public class AuthController {
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(
             @Valid @RequestBody LoginRequest request, HttpServletRequest httpRequest) {
+        admission.login(httpRequest.getRemoteAddr());
         return ResponseEntity.ok(authService.login(request, httpRequest.getRemoteAddr()));
     }
 }

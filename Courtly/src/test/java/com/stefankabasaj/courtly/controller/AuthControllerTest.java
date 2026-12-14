@@ -9,6 +9,7 @@ import com.stefankabasaj.courtly.dto.response.UserResponse;
 import com.stefankabasaj.courtly.exception.ConflictException;
 import com.stefankabasaj.courtly.exception.TooManyRequestsException;
 import com.stefankabasaj.courtly.security.JwtService;
+import com.stefankabasaj.courtly.security.AuthAdmissionLimiter;
 import com.stefankabasaj.courtly.repository.UserRepository;
 import com.stefankabasaj.courtly.service.AuthService;
 import org.junit.jupiter.api.DisplayName;
@@ -41,8 +42,21 @@ class AuthControllerTest {
     @Autowired ObjectMapper objectMapper;
 
     @MockitoBean AuthService authService;
+    @MockitoBean AuthAdmissionLimiter admission;
     @MockitoBean JwtService  jwtService;
     @MockitoBean UserRepository userRepository;
+
+    @Test
+    void registrationAdmissionRejectsBeforePasswordWork() throws Exception {
+        org.mockito.Mockito.doThrow(new TooManyRequestsException("Too many requests", 30))
+                .when(admission).registration(any());
+        mockMvc.perform(post("/api/v1/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new RegisterRequest("test@example.com", "Password1!"))))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "30"));
+        org.mockito.Mockito.verifyNoInteractions(authService);
+    }
 
     @Test
     @DisplayName("POST /auth/register - 201 with user data")

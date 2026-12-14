@@ -34,7 +34,10 @@ public class RedisFailureCounter implements FailureCounter {
     @Override
     public long increment(String key, Duration window) {
         Long count = redis.execute(INCREMENT, List.of(KEY_PREFIX + key), String.valueOf(window.toMillis()));
-        return count != null ? count : 0;
+        if (count == null) {
+            throw new org.springframework.dao.DataAccessResourceFailureException("Authentication counter unavailable");
+        }
+        return count;
     }
 
     @Override
