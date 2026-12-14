@@ -96,4 +96,8 @@ The [dependency scan](https://github.com/stefankabasaj/Courtly/actions/workflows
 | [`Courtly/docker-compose.yml`](./Courtly/docker-compose.yml) | Local services |
 | [`CONTRIBUTING.md`](./CONTRIBUTING.md) | Contribution guidelines |
 
-[Stefan Kabasaj](https://github.com/stefankabasaj) · [Website](https://stefankabasaj.me)
+## Author
+
+[Stefan Kabasaj](https://github.com/stefankabasaj) — software engineer and former NCAA Division I tennis player at Sacramento State.
+
+[Engineering portfolio](https://stefankabasaj.me) · [Tennis portfolio](https://stefankabasajportfolio.com)
