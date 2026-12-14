@@ -32,3 +32,9 @@ Back up PostgreSQL and test restoration against a disposable instance. Review Fl
 Booking data is stored in PostgreSQL. Broker delivery and notification deduplication have different durability requirements; losing Kafka or Redis state can lead to missing or duplicate notifications. See [design notes](decisions.md) for the known crash windows.
 
 No public hosting, external SMTP service or real payment provider is configured in this repository.
+
+## Connection budget and load smoke
+
+Configure `DB_POOL_MAX`, `DB_POOL_MIN` and `DB_POOL_TIMEOUT_MS` per API replica. Defaults are 10, 2 and 5000 ms. For two replicas, allow up to 20 API connections plus migration, maintenance and monitoring headroom. Do not size pools from the number of users alone. Measure connection wait time and database saturation before changing these values.
+
+The isolated Compose smoke test includes 120 authenticated reads in stages of 4, 12 and 4 concurrent workers, checking bounded history and response correctness. The CI artifact `load-smoke-report` contains median, p95, maximum latency and throughput per stage. This is a local regression smoke test, not a production capacity claim. Run longer representative staging workloads before setting SLOs.

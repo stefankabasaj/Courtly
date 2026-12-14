@@ -9,9 +9,9 @@ spring:
     driver-class-name: org.postgresql.Driver
     hikari:
       pool-name: CourtlyHikariPool
-      maximum-pool-size: 10
-      minimum-idle: 2
-      connection-timeout: 30000
+      maximum-pool-size: ${DB_POOL_MAX:10}
+      minimum-idle: ${DB_POOL_MIN:2}
+      connection-timeout: ${DB_POOL_TIMEOUT_MS:5000}
       idle-timeout: 600000
       max-lifetime: 1800000
 

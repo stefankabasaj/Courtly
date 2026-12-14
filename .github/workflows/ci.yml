@@ -133,5 +133,18 @@ jobs:
           name: verified-notification-package
           path: Courtly/notification-service/ci-artifacts
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
       - name: Run smoke test
         run: ./scripts/smoke-test.sh
+
+      - name: Upload load smoke report
+        uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: load-smoke-report
+          path: Courtly/test-results/load-report.json
+          if-no-files-found: ignore
+          retention-days: 14

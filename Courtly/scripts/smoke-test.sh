@@ -4,7 +4,7 @@
 # over HTTP.
 #
 # Usage (from the Courtly/ folder):  ./scripts/smoke-test.sh
-# Needs: docker (with compose), curl, jq, openssl.
+# Needs: docker (with compose), curl, jq, openssl, Python 3.
 #
 # Runs as its own compose project with throwaway credentials, so it never
 # touches your local stack's database. It does need ports 8080, 5432, 6379,
@@ -509,6 +509,11 @@ for container in $("${COMPOSE[@]}" ps -q app); do
     done
 done
 pass "Docker healthcheck reports healthy on both replicas"
+
+# Bounded reads through both replicas; check recovery after a concurrency burst.
+COURTLY_LOAD_TOKEN="$USER_TOKEN" COURTLY_LOAD_COURT_ID="$COURT_ID" COURTLY_LOAD_DAY="$DAY" \
+    python3 scripts/load_smoke.py
+pass "concurrent authenticated reads and cursor history"
 
 # exec in the ENTRYPOINT: java is PID 1 and shuts down on SIGTERM instead of being killed
 STOP_START=$(date +%s)
