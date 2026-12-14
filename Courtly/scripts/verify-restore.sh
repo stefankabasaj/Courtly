@@ -30,6 +30,9 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
+mkdir -p test-results
+rm -f -- test-results/restore-report.json
+
 source_db=$("${compose[@]}" exec -T postgres printenv POSTGRES_DB)
 [[ -n "$source_db" && "$source_db" != "$scratch" ]]
 [[ "$scratch" =~ ^restore_check_[0-9_]+$ ]]
@@ -41,23 +44,50 @@ psql_db() {
 }
 
 manifest() {
-    # Hash complete rows in stable order for the small CI fixture. Keep
-    # row contents and hashes out of CI logs and uploaded artifacts.
-    psql_db "$1" <<'SQL'
+    # Use identical formatting and object visibility in both databases.
+    # Compare individual objects, not a single opaque aggregate. Hashes
+    # and row contents stay in private temporary files.
+    psql_db "$1" <<'SQL' | LC_ALL=C sort
+set search_path = pg_catalog;
+set timezone = 'UTC';
+set datestyle = 'ISO, YMD';
+set extra_float_digits = 3;
+set bytea_output = 'hex';
 select format(
-    'select %L, count(*), md5(coalesce(string_agg(md5(to_jsonb(t)::text), %L order by md5(to_jsonb(t)::text)), %L)) from %I.%I t;',
-    tablename, '', '', schemaname, tablename)
+    'select %L, count(*), md5(coalesce(string_agg(md5(to_jsonb(t)::text), %L order by md5(to_jsonb(t)::text) collate "C"), %L)) from %I.%I t;',
+    'table:' || schemaname || '.' || tablename, '', '', schemaname, tablename)
 from pg_tables where schemaname = :'schema' order by tablename
 \gexec
-select 'constraints', count(*),
-       md5(coalesce(string_agg(n.nspname || '.' || c.relname || ':' || k.conname || ':' ||
-           pg_get_constraintdef(k.oid), chr(10) order by c.relname, k.conname), ''))
+select 'constraint:' || n.nspname || '.' || c.relname || '.' || k.conname,
+       md5(pg_get_constraintdef(k.oid, false) || ':validated=' || k.convalidated::text)
 from pg_constraint k join pg_class c on c.oid = k.conrelid
 join pg_namespace n on n.oid = c.relnamespace where n.nspname = :'schema';
-select 'indexes', count(*),
-       md5(coalesce(string_agg(indexdef, chr(10) order by indexname), ''))
-from pg_indexes where schemaname = :'schema';
+select 'index:' || n.nspname || '.' || c.relname,
+       md5(pg_get_indexdef(c.oid, 0, false) || ':valid=' || i.indisvalid::text)
+from pg_index i join pg_class c on c.oid = i.indexrelid
+join pg_namespace n on n.oid = c.relnamespace where n.nspname = :'schema';
+select 'column:' || n.nspname || '.' || c.relname || '.' || a.attname,
+       md5(format_type(a.atttypid, a.atttypmod) || ':' || a.attnotnull::text || ':' ||
+           coalesce(pg_get_expr(d.adbin, d.adrelid), '') || ':' || a.attidentity::text || ':' || a.attgenerated::text)
+from pg_attribute a join pg_class c on c.oid = a.attrelid
+join pg_namespace n on n.oid = c.relnamespace
+left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+where n.nspname = :'schema' and c.relkind in ('r', 'p')
+  and a.attnum > 0 and not a.attisdropped;
 SQL
+}
+
+# Emit only the names of missing, extra or changed objects, never hashes or data.
+report_differences() {
+    awk -F '|' '
+        NR == FNR { expected[$1] = $0; next }
+        {
+            if (!($1 in expected)) print "Unexpected object: " $1
+            else if (expected[$1] != $0) print "Changed object: " $1
+            delete expected[$1]
+        }
+        END { for (key in expected) print "Missing object: " key }
+    ' "$1" "$2" | LC_ALL=C sort >&2
 }
 
 fixture_ok=$(psql_db "$source_db" <<'SQL'
@@ -83,16 +113,18 @@ created=true
 manifest "$scratch" > "$work/restored.manifest"
 if ! cmp -s "$work/source.manifest" "$work/restored.manifest"; then
     echo "Restore verification failed: table data or schema manifest differs" >&2
+    report_differences "$work/source.manifest" "$work/restored.manifest"
     exit 1
 fi
 manifest "$source_db" > "$work/source-after.manifest"
 if ! cmp -s "$work/source.manifest" "$work/source-after.manifest"; then
     echo "Source changed during restore verification; stop application writers" >&2
+    report_differences "$work/source.manifest" "$work/source-after.manifest"
     exit 1
 fi
 
 elapsed=$(( $(date +%s) - start ))
-tables=$(( $(wc -l < "$work/restored.manifest") - 2 ))
+tables=$(grep -c '^table:' "$work/restored.manifest")
 mkdir -p test-results
 printf '{"verified":true,"tables":%d,"elapsed_seconds":%d}\n' "$tables" "$elapsed" > test-results/restore-report.json
 echo "Restore verified: $tables tables, constraints and indexes in ${elapsed}s"
