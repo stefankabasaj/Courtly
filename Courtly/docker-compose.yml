@@ -77,6 +77,7 @@ services:
 
   # two replicas behind nginx. no ports of their own - everything goes through nginx
   app:
+    mem_limit: ${APP_MEMORY_LIMIT:-1536m}
     build:
       context: .
       target: ${COURTLY_BUILD_TARGET:-runtime}
@@ -85,6 +86,7 @@ services:
       replicas: 2
     env_file: .env
     environment:
+      JAVA_GC_LOGGING: ${JAVA_GC_LOGGING:-}
       DB_HOST: postgres
       DB_PORT: 5432
       REDIS_HOST: redis
@@ -134,11 +136,13 @@ services:
 
   # reads booking events from Kafka and emails the players (through Mailpit here)
   notifications:
+    mem_limit: ${NOTIFICATIONS_MEMORY_LIMIT:-768m}
     build:
       context: ./notification-service
       target: ${COURTLY_BUILD_TARGET:-runtime}
     restart: unless-stopped
     environment:
+      JAVA_GC_LOGGING: ${JAVA_GC_LOGGING:-}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       REDIS_HOST: redis
       MAIL_HOST: mailpit

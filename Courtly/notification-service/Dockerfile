@@ -15,7 +15,8 @@ WORKDIR /app
 
 USER appuser
 
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75.0"
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=65.0 -XX:+ExitOnOutOfMemoryError"
+ENV JAVA_GC_LOGGING=""
 
 EXPOSE 8081
 
@@ -23,7 +24,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=3 \
     CMD wget -qO- http://localhost:8081/actuator/health || exit 1
 
 # exec so java gets SIGTERM and Kafka gets a clean consumer shutdown
-ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS -jar app.jar"]
+ENTRYPOINT ["sh", "-c", "exec java $JAVA_OPTS $JAVA_GC_LOGGING -jar app.jar"]
 
 # Package a previously verified jar without downloading build dependencies.
 FROM runtime-base AS verified
