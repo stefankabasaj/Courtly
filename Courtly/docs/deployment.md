@@ -44,3 +44,5 @@ Database connection acquisition failures during bearer authentication return HTT
 ## Replica replacement
 
 The Compose proxy uses Docker's embedded DNS with a five-second cache and a shared upstream zone. Use nginx 1.27.3 or newer. Connection attempts are bounded to two seconds, and the proxy does not enable retries of already-sent non-idempotent requests. The disposable CI stack removes one API container, checks recovery of authenticated reads, and restores the replica without restarting nginx. This is a recovery check, not proof of zero downtime or cross-host high availability.
+
+When all API replicas stop, the proxy may return 502 (connection failure) or 504 (upstream connection timeout). The smoke test requires either status within a ten-second client deadline; it does not treat the complete outage as healthy.
