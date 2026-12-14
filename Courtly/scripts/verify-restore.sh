@@ -58,10 +58,51 @@ select format(
     'table:' || schemaname || '.' || tablename, '', '', schemaname, tablename)
 from pg_tables where schemaname = :'schema' order by tablename
 \gexec
-select 'constraint:' || n.nspname || '.' || c.relname || '.' || k.conname,
-       md5(pg_get_constraintdef(k.oid, false) || ':validated=' || k.convalidated::text)
+-- CHECK expressions containing varchar IN lists can be represented differently
+-- after pg_dump/pg_restore reparses implicit casts. Reparse every CHECK into
+-- an empty temporary table with the same column types before comparing.
+-- Original validation state is compared independently. No application rows
+-- are copied, modified or evaluated by this normalization.
+select format(
+    'create temporary table %I (like %I.%I); alter table pg_temp.%I add constraint restore_expression %s;',
+    'restore_expression_' || k.oid, n.nspname, c.relname,
+    'restore_expression_' || k.oid, pg_get_constraintdef(k.oid, false))
 from pg_constraint k join pg_class c on c.oid = k.conrelid
-join pg_namespace n on n.oid = c.relnamespace where n.nspname = :'schema';
+join pg_namespace n on n.oid = c.relnamespace
+where n.nspname = :'schema' and k.contype = 'c'
+order by c.relname, k.conname
+\gexec
+select 'constraint:' || n.nspname || '.' || c.relname || '.' || k.conname,
+       md5((case when k.contype = 'c' then pg_get_constraintdef(normalized.oid, false)
+                 else pg_get_constraintdef(k.oid, false) end)
+           || ':validated=' || k.convalidated::text
+           || ':noinherit=' || k.connoinherit::text)
+from pg_constraint k join pg_class c on c.oid = k.conrelid
+join pg_namespace n on n.oid = c.relnamespace
+left join pg_class temp on temp.relnamespace = pg_my_temp_schema()
+    and temp.relname = 'restore_expression_' || k.oid
+left join pg_constraint normalized on normalized.conrelid = temp.oid
+    and normalized.conname = 'restore_expression'
+where n.nspname = :'schema';
+-- Fail if any CHECK could not be normalized; a missing comparison must not
+-- silently turn into a matching NULL digest.
+select case when exists (
+    select 1 from pg_constraint k join pg_class c on c.oid = k.conrelid
+    join pg_namespace n on n.oid = c.relnamespace
+    where n.nspname = :'schema' and k.contype = 'c'
+    and not exists (
+        select 1 from pg_class temp join pg_constraint normalized
+            on normalized.conrelid = temp.oid
+        where temp.relnamespace = pg_my_temp_schema()
+          and temp.relname = 'restore_expression_' || k.oid
+          and normalized.conname = 'restore_expression'
+    )
+) then 'true' else 'false' end as missing_normalization
+\gset
+\if :missing_normalization
+    \warn CHECK normalization incomplete
+    select 1 / 0;
+\endif
 select 'index:' || n.nspname || '.' || c.relname,
        md5(pg_get_indexdef(c.oid, 0, false) || ':valid=' || i.indisvalid::text)
 from pg_index i join pg_class c on c.oid = i.indexrelid
