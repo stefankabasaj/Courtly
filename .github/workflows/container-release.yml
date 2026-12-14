@@ -51,6 +51,9 @@ jobs:
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.context }}/ci-artifacts
+      - name: Verify release package checksum
+        working-directory: ${{ matrix.context }}/ci-artifacts
+        run: sha256sum -c app.jar.sha256
       - name: Build and publish commit image
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -68,4 +71,21 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
           docker push "$image:$tag"
-          printf 'Published %s\n' "$image:$tag"
+          digest=$(docker image inspect "$image:$tag" --format '{{json .RepoDigests}}' | jq -er --arg prefix "$image@" '[.[] | select(startswith($prefix))] | if length == 1 then .[0] else error("Expected one registry digest") end')
+          [[ "$digest" =~ @sha256:[0-9a-f]{64}$ ]]
+          mkdir -p release-reports
+          package_sha=""
+          if [[ -f "$BUILD_CONTEXT/ci-artifacts/app.jar.sha256" ]]; then
+            package_sha=$(cut -d ' ' -f 1 "$BUILD_CONTEXT/ci-artifacts/app.jar.sha256")
+          fi
+          jq -n --arg commit "$GITHUB_SHA" --arg image "$digest" --arg tag "$image:$tag" --arg package_sha "$package_sha" \
+            '{commit: $commit, image: $image, tag: $tag, package_sha256: (if $package_sha == "" then null else $package_sha end)}' \
+            > "release-reports/$IMAGE_SUFFIX.json"
+          printf 'Published %s\n' "$digest"
+      - name: Upload image release manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-manifest-${{ matrix.image }}
+          path: release-reports/${{ matrix.image }}.json
+          if-no-files-found: error
+          retention-days: 30

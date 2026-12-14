@@ -97,12 +97,16 @@ jobs:
           mkdir -p ci-artifacts notification-service/ci-artifacts
           cp target/courtly-*.jar ci-artifacts/app.jar
           cp notification-service/target/courtly-notifications-*.jar notification-service/ci-artifacts/app.jar
+          (cd ci-artifacts && sha256sum app.jar > app.jar.sha256)
+          (cd notification-service/ci-artifacts && sha256sum app.jar > app.jar.sha256)
 
       - name: Upload verified API package
         uses: actions/upload-artifact@v7
         with:
           name: verified-api-package
-          path: Courtly/ci-artifacts/app.jar
+          path: |
+            Courtly/ci-artifacts/app.jar
+            Courtly/ci-artifacts/app.jar.sha256
           retention-days: 1
           if-no-files-found: error
 
@@ -110,9 +114,16 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: verified-notification-package
-          path: Courtly/notification-service/ci-artifacts/app.jar
+          path: |
+            Courtly/notification-service/ci-artifacts/app.jar
+            Courtly/notification-service/ci-artifacts/app.jar.sha256
           retention-days: 1
           if-no-files-found: error
+
+      - name: Verify package checksums before image build
+        run: |
+          (cd ci-artifacts && sha256sum -c app.jar.sha256)
+          (cd notification-service/ci-artifacts && sha256sum -c app.jar.sha256)
 
       - name: Build Docker image
         run: |
@@ -153,6 +164,11 @@ jobs:
         with:
           name: verified-notification-package
           path: Courtly/notification-service/ci-artifacts
+
+      - name: Verify downloaded packages
+        run: |
+          (cd ci-artifacts && sha256sum -c app.jar.sha256)
+          (cd notification-service/ci-artifacts && sha256sum -c app.jar.sha256)
 
       - uses: actions/setup-python@v5
         with:
