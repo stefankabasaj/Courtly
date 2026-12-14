@@ -515,6 +515,28 @@ COURTLY_LOAD_TOKEN="$USER_TOKEN" COURTLY_LOAD_COURT_ID="$COURT_ID" COURTLY_LOAD_
     python3 scripts/load_smoke.py
 pass "concurrent authenticated reads and cursor history"
 
+# Remove one replica while the proxy remains running, then restore it.
+REPLICA=$("${COMPOSE[@]}" ps -q app | sed -n '1p')
+[ -n "$REPLICA" ] || fail "no API replica found"
+docker rm -f "$REPLICA" >/dev/null
+for i in $(seq 1 15); do
+    CODE=$(curl --max-time 5 -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $USER_TOKEN" "$BASE/courts" || true)
+    [ "$CODE" = 200 ] && break
+    [ "$i" -lt 15 ] || fail "remaining replica did not serve authenticated reads"
+    sleep 2
+done
+pass "authenticated reads recover after one replica is removed"
+
+"${COMPOSE[@]}" up -d --no-build --no-deps --wait --wait-timeout 180 app
+[ "$("${COMPOSE[@]}" ps -q app | wc -l)" -eq 2 ] || fail "replacement API replica not started"
+for i in $(seq 1 15); do
+    CODE=$(curl --max-time 5 -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $USER_TOKEN" "$BASE/courts" || true)
+    [ "$CODE" = 200 ] && break
+    [ "$i" -lt 15 ] || fail "API did not recover after replica replacement"
+    sleep 2
+done
+pass "replacement replica started without restarting nginx"
+
 # exec in the ENTRYPOINT: java is PID 1 and shuts down on SIGTERM instead of being killed
 STOP_START=$(date +%s)
 "${COMPOSE[@]}" stop -t 30 app >/dev/null 2>&1

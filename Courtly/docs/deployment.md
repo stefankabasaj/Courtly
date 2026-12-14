@@ -40,3 +40,7 @@ Configure `DB_POOL_MAX`, `DB_POOL_MIN` and `DB_POOL_TIMEOUT_MS` per API replica.
 The isolated Compose smoke test includes 120 authenticated reads in stages of 4, 12 and 4 concurrent workers, checking bounded history and response correctness. The CI artifact `load-smoke-report` contains median, p95, maximum latency and throughput per stage. This is a local regression smoke test, not a production capacity claim. Run longer representative staging workloads before setting SLOs.
 
 Database connection acquisition failures during bearer authentication return HTTP 503 without exposing database details or allowing protected requests through. Prometheus includes alerts for sustained connection waiters and acquisition timeouts. These alerts need a production notification route; local Prometheus alone does not notify an operator.
+
+## Replica replacement
+
+The Compose proxy uses Docker's embedded DNS with a five-second cache and a shared upstream zone. Use nginx 1.27.3 or newer. Connection attempts are bounded to two seconds, and the proxy does not enable retries of already-sent non-idempotent requests. The disposable CI stack removes one API container, checks recovery of authenticated reads, and restores the replica without restarting nginx. This is a recovery check, not proof of zero downtime or cross-host high availability.
