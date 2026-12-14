@@ -137,6 +137,9 @@ jobs:
         with:
           python-version: '3.12'
 
+      - name: Test endurance report helpers
+        run: python3 -m unittest discover -s scripts -p test_endurance.py
+
       - name: Run smoke test
         run: ./scripts/smoke-test.sh
 
@@ -148,5 +151,6 @@ jobs:
           path: |
             Courtly/test-results/load-report.json
             Courtly/test-results/restore-report.json
+            Courtly/test-results/endurance-report.json
           if-no-files-found: ignore
           retention-days: 14

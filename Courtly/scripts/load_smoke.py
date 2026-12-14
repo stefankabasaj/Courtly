@@ -8,6 +8,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from endurance import run as run_endurance
 
 BASE = "http://localhost:8080/api/v1"
 STAGES = ((4, 24), (12, 72), (4, 24))
@@ -60,6 +61,7 @@ def main():
         print(json.dumps(stage), flush=True)
     Path("test-results").mkdir(exist_ok=True)
     Path("test-results/load-report.json").write_text(json.dumps(report, indent=2) + "\n")
+    run_endurance(read, ["-p", "courtly-smoke"], ["app", "postgres", "redis", "kafka", "nginx", "notifications"])
 
 
 if __name__ == "__main__":
