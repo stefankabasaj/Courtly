@@ -206,6 +206,18 @@ class BookingServiceTest {
         }
     }
 
+    @Test
+    @DisplayName("Existing bookings retain their original hourly rate after a court price change")
+    void retainsBookedHourlyRate() {
+        Booking booking = buildBooking(Booking.BookingStatus.CONFIRMED);
+        court.setPricePerHour(new BigDecimal("40.00"));
+
+        BookingResponse response = bookingService.toResponse(booking);
+
+        assertThat(response.pricePerHour()).isEqualByComparingTo("25.00");
+        assertThat(response.totalPrice()).isEqualByComparingTo("50.00");
+    }
+
     @Nested @DisplayName("getBookingById")
     class GetById {
 

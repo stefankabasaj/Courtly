@@ -24,8 +24,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
     @Query("SELECT b FROM Booking b WHERE b.id = :id")
     Optional<Booking> findByIdForPayment(@Param("id") UUID id);
 
-    // JOIN FETCH pulls user + court in the same query. without it you either get
-    // a LazyInitializationException or N+1 queries when looping over results
+    // Fetch user and court together to avoid additional queries during response mapping.
     @Query("""
         SELECT b FROM Booking b
         JOIN FETCH b.user
@@ -43,15 +42,14 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
         """)
     List<Booking> findByUserIdWithDetails(@Param("userId") UUID userId);
 
-    // Spring can't build the count query when JOIN FETCH is in play, so I give it one explicitly
-    // id as a tie-breaker so rows with equal createdAt can't shuffle between pages
+    // Use an explicit count query and a stable tie-breaker for pagination.
     @Query(
         value      = "SELECT b FROM Booking b JOIN FETCH b.user JOIN FETCH b.court ORDER BY b.createdAt DESC, b.id",
         countQuery = "SELECT COUNT(b) FROM Booking b"
     )
     Page<Booking> findAllWithDetails(Pageable pageable);
 
-    // overlap = startA < endB AND endA > startB. cancelled bookings don't count, the slot's free
+    // Half-open time ranges overlap only when both strict inequalities hold.
     @Query("""
         SELECT COUNT(b) > 0
         FROM Booking b
@@ -66,7 +64,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             @Param("endTime")   LocalDateTime endTime
     );
 
-    // bookings that still hold part of [from, to) - used to build the availability grid
+    // Active reservations intersecting the availability window.
     @Query("""
         SELECT b FROM Booking b
         WHERE b.court.id  = :courtId
@@ -81,8 +79,7 @@ public interface BookingRepository extends JpaRepository<Booking, UUID> {
             @Param("cancelled") Booking.BookingStatus cancelled
     );
 
-    // unpaid bookings past the payment window, locked for this transaction.
-    // SKIP LOCKED: rows another instance is already expiring are left to it
+    // Lock expired unpaid reservations without waiting for other expiry workers.
     @Query(value = """
         SELECT id FROM courtly.bookings
         WHERE status = 'PENDING'

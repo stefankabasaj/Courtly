@@ -27,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
@@ -202,7 +203,7 @@ public class BookingService {
                 booking.getStartTime(),
                 booking.getEndTime(),
                 hours,
-                booking.getCourt().getPricePerHour(),
+                booking.getTotalPrice().divide(BigDecimal.valueOf(hours), 2, RoundingMode.HALF_UP),
                 booking.getTotalPrice(),
                 booking.getStatus().name(),
                 booking.getCancellationReason(),
