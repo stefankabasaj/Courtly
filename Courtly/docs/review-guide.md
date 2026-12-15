@@ -8,6 +8,19 @@ A player registers, logs in, checks a court's availability and reserves a slot. 
 
 The API reference is in the [application README](../README.md#api). To try the flow locally, follow the [setup guide](local-setup.md), then use Swagger UI at `http://localhost:8080/swagger-ui.html` or import the [Postman collection](../Courtly-API.postman_collection.json).
 
+## Try the failure cases locally
+
+After setting up the local stack, use the Postman collection or Swagger UI to try these scenarios:
+
+| Scenario | Expected behavior |
+| --- | --- |
+| Reserve two overlapping slots on the same court | One reservation succeeds; the conflicting request returns HTTP 409. |
+| Request another player's booking | HTTP 404, without disclosing whether the booking exists. |
+| Retry a completed payment with the same idempotency key | The API replays the stored result. |
+| Leave a reservation unpaid past its deadline | The expiry job cancels the reservation and releases the slot. |
+
+Use the automated tests below for concurrency and timing-sensitive cases rather than relying on manual requests alone.
+
 ## Follow the important paths
 
 | Question | Read | Check |
