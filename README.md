@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml/badge.svg)](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml)
 
-Courtly is a tennis court booking API. I built it around reservation problems familiar from competitive tennis: finding a free court, holding a time slot and cancelling a booking. PostgreSQL rejects overlapping active reservations even when requests reach different API instances.
+Courtly is a tennis court booking API built around a familiar problem: two players trying to reserve the same court at the same time. It handles availability, reservations, cancellations and payment retries.
 
-Built with Java 21, Spring Boot 4.1, and PostgreSQL 16. Payments are simulated, local booking emails go to Mailpit, and bookings use one venue timezone.
+The API uses Java 21, Spring Boot 4.1 and PostgreSQL 16. Payments are simulated, booking emails go to Mailpit in local development, and bookings use a single venue timezone. There is no customer-facing frontend in this repository.
 
 [Architecture](./Courtly/docs/architecture.md) · [Review guide](./Courtly/docs/review-guide.md) · [Local setup](./Courtly/docs/local-setup.md) · [Deployment notes](./Courtly/docs/deployment.md) · [Design notes](./Courtly/docs/decisions.md) · [Application docs](./Courtly/README.md) · [Postman collection](./Courtly/Courtly-API.postman_collection.json)
 
@@ -22,7 +22,7 @@ Built with Java 21, Spring Boot 4.1, and PostgreSQL 16. Payments are simulated, 
 
 See the [architecture diagrams](./Courtly/docs/architecture.md) for the runtime components and reservation event flow.
 
-The local Docker Compose stack runs two API replicas behind nginx. PostgreSQL stores the application data. Redis handles login limits. PostgreSQL stores payment replay records with payment state.
+The local Docker Compose stack runs two API replicas behind nginx. PostgreSQL stores application data, including payment results and idempotency records. Redis handles login limits.
 
 Booking changes and outbox events are saved in the same database transaction. A publisher forwards the events to Kafka, and the notification service consumes them to send emails. Delivery is at least once; the notification service tracks sent event IDs in Redis. The [design notes](./Courtly/docs/decisions.md) cover the failure cases and limitations.
 
@@ -81,7 +81,7 @@ The smoke test checks authentication, concurrent bookings, payments and booking 
 
 [GitHub Actions](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml) runs both test suites, builds the API and Docker image, and runs the smoke test. The `coverage-reports` artifact contains separate JaCoCo reports for the API and notification service.
 
-To generate coverage locally, run `./mvnw -Pcoverage verify` in `Courtly/` and in `Courtly/notification-service/`. Reports are under each module's `target/site/jacoco/`. Coverage is measured, not used as an arbitrary quality threshold.
+To generate coverage locally, run `./mvnw -Pcoverage verify` in `Courtly/` and in `Courtly/notification-service/`. Reports are under each module's `target/site/jacoco/`. CI publishes coverage reports without enforcing a minimum percentage.
 
 The [dependency scan](https://github.com/stefankabasaj/Courtly/actions/workflows/dependency-security.yml) checks known advisories. The [container release workflow](https://github.com/stefankabasaj/Courtly/actions/workflows/container-release.yml) requires successful CI and security checks before publishing commit-tagged images to GitHub Container Registry. Publishing images does not deploy a server.
 
