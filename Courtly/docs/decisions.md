@@ -1,16 +1,16 @@
 # Notes on design decisions
 
-Quick notes on why I built things the way I did. Mostly for my future self.
+These notes explain the choices behind the booking API, including the failure cases that shaped its database constraints, locking and event delivery.
 
 ## Three exception types
 
-Started with a single `AppException` that took a status code. Got messy fast - too easy to throw 400 when I meant 404. Split into:
+The original `AppException` accepted a status code at each call site. Dedicated exception types make the intended HTTP response explicit:
 
 - `BusinessException` (400) - business rule violated
 - `ResourceNotFoundException` (404) - thing doesn't exist
 - `ConflictException` (409) - duplicate or already taken
 
-Now the exception type is the HTTP code. Hard to get wrong.
+The exception handler maps each type to its corresponding HTTP status.
 
 ## JOIN FETCH on lazy relations
 
@@ -23,7 +23,7 @@ The `WithDetails` query variants in `BookingRepository` fetch the relations need
 
 ## 404 instead of 403 for unauthorized access
 
-If someone tries to GET a booking they don't own, the natural response is 403 Forbidden. But that confirms the booking exists. Returning 404 instead leaks no information - the user can't tell if the booking exists at all.
+Returning 403 for another user's booking would disclose that the booking exists. The API returns 404 for both inaccessible and missing bookings.
 
 This keeps the response the same for a missing booking and one the caller cannot access.
 
@@ -37,7 +37,7 @@ Booking creation takes a shared court-row lock before reading its status and rat
 
 ## Two-hour cancellation window
 
-Picked 2 hours arbitrarily. Felt right for a tennis venue - enough time to potentially rebook the slot but not so much that users feel locked in. It's a constant in `BookingService` so easy to change later.
+The two-hour window gives the venue time to offer a cancelled slot to another player. It is a product-policy choice, not a technical requirement, and is defined in `BookingService`.
 
 ## BCrypt strength 12
 
@@ -56,7 +56,7 @@ ALTER TABLE courtly.bookings
     WHERE (status <> 'CANCELLED');
 ```
 
-If two requests slip through the app check, the database rejects the second one and the API answers 409. Ranges are half-open, so back-to-back slots are fine, and the `WHERE` clause means cancelled bookings free up the slot. It needs the `btree_gist` extension, which V2 creates.
+If overlapping requests pass the application check, PostgreSQL prevents both reservations from committing and the rejected request receives HTTP 409. Ranges are half-open, so back-to-back slots are fine, and the `WHERE` clause means cancelled bookings free up the slot. It needs the `btree_gist` extension, which V2 creates.
 
 ## Failed payments can be retried
 
