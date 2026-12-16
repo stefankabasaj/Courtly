@@ -44,7 +44,9 @@ The [design notes](decisions.md) explain these decisions and their failure cases
 
 ## Inspect the evidence
 
-[GitHub Actions](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml) runs both Maven test suites, builds the API JAR and Docker image, and runs the full-stack Compose smoke test. Test reports are attached to workflow runs as `test-results` artifacts and retained for seven days.
+[GitHub Actions](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml) verifies both Maven projects with coverage, checks a PostgreSQL recovery fixture and runs the full-stack Compose smoke test. The smoke job downloads the verified application packages and checks their SHA-256 hashes before starting the stack. It also tests the recovery helpers, validates Prometheus alert rules and enforces the configured performance and recovery budgets.
+
+The workflow retains `test-results` for seven days and `coverage-reports` and `smoke-verification-reports` for 14 days. The latter contains the available load, restore, endurance and quality-gate reports. Check the run for the revision being reviewed; the presence of a workflow does not establish that its checks passed.
 
 The smoke test exercises PostgreSQL, Redis, Kafka, both API replicas, notifications and monitoring. It includes 30 simultaneous requests for one slot, payment replay, duplicate-event handling and unpaid booking expiry.
 
