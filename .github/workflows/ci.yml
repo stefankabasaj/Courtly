@@ -5,6 +5,11 @@ name: CI
 
 on:
   workflow_call:
+    secrets:
+      DOCKERHUB_USERNAME:
+        required: false
+      DOCKERHUB_TOKEN:
+        required: false
   push:
     branches: [ main, develop ]
   pull_request:
@@ -25,6 +30,23 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Authenticate Docker Hub for trusted builds
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DOCKERHUB_USERNAME" && -z "$DOCKERHUB_TOKEN" ]]; then
+            echo "::notice::Docker Hub credentials not configured; using anonymous pulls."
+          elif [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
+            echo "::error::Configure both Docker Hub repository secrets."
+            exit 1
+          else
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          fi
+
       - name: Check backup and restore fixture
         run: bash scripts/test-restore-fixture.sh
       - uses: actions/upload-artifact@v4
@@ -59,6 +81,23 @@ jobs:
           cache-dependency-path: |
             Courtly/pom.xml
             Courtly/notification-service/pom.xml
+
+      - name: Authenticate Docker Hub for trusted builds
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DOCKERHUB_USERNAME" && -z "$DOCKERHUB_TOKEN" ]]; then
+            echo "::notice::Docker Hub credentials not configured; using anonymous pulls."
+          elif [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
+            echo "::error::Configure both Docker Hub repository secrets."
+            exit 1
+          else
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          fi
 
       - name: Test and package API with coverage
         run: mvn -Pcoverage verify -B --no-transfer-progress
@@ -176,6 +215,23 @@ jobs:
 
       - name: Test smoke and recovery helpers
         run: python3 -m unittest discover -s scripts -p 'test_*.py'
+
+      - name: Authenticate Docker Hub for trusted builds
+        if: github.event_name != 'pull_request'
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DOCKERHUB_USERNAME" && -z "$DOCKERHUB_TOKEN" ]]; then
+            echo "::notice::Docker Hub credentials not configured; using anonymous pulls."
+          elif [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
+            echo "::error::Configure both Docker Hub repository secrets."
+            exit 1
+          else
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          fi
 
       - name: Validate Prometheus alert rules
         run: |
