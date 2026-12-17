@@ -34,12 +34,17 @@ public class RequestIdFilter extends OncePerRequestFilter {
         String requestId = incoming != null && VALID_REQUEST_ID.matcher(incoming).matches()
                 ? incoming : UUID.randomUUID().toString();
 
+        String previous = MDC.get(MDC_KEY);
         MDC.put(MDC_KEY, requestId);
         response.setHeader(HEADER, requestId);
         try {
             chain.doFilter(request, response);
         } finally {
-            MDC.remove(MDC_KEY);
+            if (previous == null) {
+                MDC.remove(MDC_KEY);
+            } else {
+                MDC.put(MDC_KEY, previous);
+            }
         }
     }
 }
