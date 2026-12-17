@@ -78,3 +78,11 @@ The full-stack CI now enforces initial absolute budgets: all 120 burst reads mus
 ## Error budget monitoring
 
 The provisional backend success target is 99.9% of observed API requests (5xx counted as failures). ApiFastErrorBudgetBurn alerts when both 5-minute and 1-hour error ratios exceed 1.44%, with at least 100 observed requests in the short window. CI runs promtool syntax and synthetic alert tests for high burn, normal traffic and low volume. This is not an externally measured availability SLO: proxy errors, unreachable services and requests that never arrive need independent edge metrics and synthetic probes. Configure Alertmanager delivery and on-call ownership before treating alerts as an operational commitment.
+
+## Container registry access in CI
+
+On December 16, 2026, [CI run 49896260811](https://github.com/stefankabasaj/Courtly/actions/runs/49896260811) recorded Docker Hub HTTP 429 token requests and HTTP 401 image-pull authentication failures. Both Maven verification steps completed, but the API image build and recovery fixture failed; the full-stack smoke test was skipped. This is not a successful release verification.
+
+For trusted pushes and releases, optionally configure repository Actions secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a dedicated read-only Docker Hub access token). Configure both or neither. Jobs authenticate with standard input before pulling images; pull-request jobs do not use these credentials. The release workflow explicitly passes only these two secrets to reusable CI. If no secrets are present, anonymous pulls remain enabled and registry limits may still apply.
+
+Never commit registry credentials or paste tokens into logs. A successful rerun of the complete CI workflow, including the recovery fixture and full-stack smoke test, is required to verify the fix.
