@@ -13,6 +13,9 @@ jobs:
   verify:
     if: ${{ startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main' }}
     uses: ./.github/workflows/ci.yml
+    secrets:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
 
   security:
     needs: verify
@@ -56,6 +59,21 @@ jobs:
       - name: Verify release package checksum
         working-directory: ${{ matrix.context }}/ci-artifacts
         run: sha256sum -c app.jar.sha256
+      - name: Authenticate Docker Hub for release image build
+        shell: bash
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$DOCKERHUB_USERNAME" && -z "$DOCKERHUB_TOKEN" ]]; then
+            echo "::notice::Docker Hub credentials not configured; using anonymous pulls."
+          elif [[ -z "$DOCKERHUB_USERNAME" || -z "$DOCKERHUB_TOKEN" ]]; then
+            echo "::error::Configure both Docker Hub repository secrets."
+            exit 1
+          else
+            printf '%s' "$DOCKERHUB_TOKEN" | docker login --username "$DOCKERHUB_USERNAME" --password-stdin
+          fi
       - name: Build commit image
         id: build
         env:
