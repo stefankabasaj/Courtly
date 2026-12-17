@@ -145,7 +145,7 @@ jobs:
           sbom-path: release-reports/${{ matrix.image }}.spdx.json
           push-to-registry: true
       - name: Upload image release manifest and SBOM
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-manifest-${{ matrix.image }}
           path: |
