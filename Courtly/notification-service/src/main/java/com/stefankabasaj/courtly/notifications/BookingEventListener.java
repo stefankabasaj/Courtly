@@ -13,6 +13,7 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Component;
 
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Sends booking emails and records delivered event IDs.
@@ -24,6 +25,8 @@ import java.util.Optional;
 public class BookingEventListener {
 
     private static final Logger log = LoggerFactory.getLogger(BookingEventListener.class);
+    private static final String REQUEST_ID = "requestId";
+    private static final Pattern VALID_REQUEST_ID = Pattern.compile("[A-Za-z0-9._-]{1,64}");
 
     private final ObjectMapper objectMapper;
     private final BookingEmails emails;
@@ -65,13 +68,21 @@ public class BookingEventListener {
         }
 
         // Correlate consumer logs with the API request that created the event.
-        if (event.requestId() != null) {
-            MDC.put("requestId", event.requestId());
+        String previous = MDC.get(REQUEST_ID);
+        String incoming = event.requestId();
+        if (incoming != null && VALID_REQUEST_ID.matcher(incoming).matches()) {
+            MDC.put(REQUEST_ID, incoming);
+        } else {
+            MDC.remove(REQUEST_ID);
         }
         try {
             handle(event);
         } finally {
-            MDC.remove("requestId");
+            if (previous == null) {
+                MDC.remove(REQUEST_ID);
+            } else {
+                MDC.put(REQUEST_ID, previous);
+            }
         }
     }
 

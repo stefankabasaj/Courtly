@@ -11,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.slf4j.MDC;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -71,6 +72,38 @@ class BookingEventListenerTest {
         verify(processed).markSent(eventId);
         assertThat(metrics.counter("courtly.notifications", "type", "BOOKING_CREATED", "result", "sent").count())
                 .isEqualTo(1.0);
+    }
+
+    @Test
+    void rejectsUnsafeCorrelationIdAndRestoresOuterContext() throws Exception {
+        MDC.put("requestId", "outer");
+        try {
+            when(processed.alreadySent(eventId)).thenAnswer(invocation -> {
+                assertThat(MDC.get("requestId")).isNull();
+                return true;
+            });
+            String event = payload("BOOKING_CREATED").replace("\"someNewField\"", "\"requestId\":\"bad\\nline\",\"someNewField\"");
+            listener.onBookingEvent(event);
+            assertThat(MDC.get("requestId")).isEqualTo("outer");
+        } finally {
+            MDC.remove("requestId");
+        }
+    }
+
+    @Test
+    void restoresOuterContextWhenDeliveryFails() {
+        MDC.put("requestId", "outer");
+        try {
+            when(processed.alreadySent(eventId)).thenAnswer(invocation -> {
+                assertThat(MDC.get("requestId")).isEqualTo("booking-123");
+                throw new IllegalStateException("Redis unavailable");
+            });
+            String event = payload("BOOKING_CREATED").replace("\"someNewField\"", "\"requestId\":\"booking-123\",\"someNewField\"");
+            assertThatThrownBy(() -> listener.onBookingEvent(event)).isInstanceOf(IllegalStateException.class);
+            assertThat(MDC.get("requestId")).isEqualTo("outer");
+        } finally {
+            MDC.remove("requestId");
+        }
     }
 
     @Test
