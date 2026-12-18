@@ -2,13 +2,13 @@
 
 [![CI](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml/badge.svg)](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml)
 
-Courtly is a tennis court booking API built around a familiar problem: two players trying to reserve the same court at the same time. It handles availability, reservations, cancellations and payment retries.
+Courtly is a REST API for tennis court availability, reservations, cancellations and simulated payments. PostgreSQL prevents overlapping reservations, including concurrent requests to separate API instances.
 
 The API uses Java 21, Spring Boot 4.1 and PostgreSQL 16. Payments are simulated, booking emails go to Mailpit in local development, and bookings use a single venue timezone. There is no customer-facing frontend in this repository.
 
 [Architecture](./Courtly/docs/architecture.md) · [Review guide](./Courtly/docs/review-guide.md) · [Local setup](./Courtly/docs/local-setup.md) · [Deployment notes](./Courtly/docs/deployment.md) · [Design notes](./Courtly/docs/decisions.md) · [Application docs](./Courtly/README.md) · [Postman collection](./Courtly/Courtly-API.postman_collection.json)
 
-## What it handles
+## API capabilities
 
 - Registration and login with JWT authentication, user/admin roles and per-request account status checks.
 - Court availability, reservations and cancellations.
@@ -18,7 +18,7 @@ The API uses Java 21, Spring Boot 4.1 and PostgreSQL 16. Payments are simulated,
 - Booking emails sent by a separate Kafka consumer.
 - Redis-backed login rate limits.
 
-## How it fits together
+## Runtime architecture
 
 See the [architecture diagrams](./Courtly/docs/architecture.md) for the runtime components and reservation event flow.
 
