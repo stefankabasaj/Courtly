@@ -100,4 +100,4 @@ The [dependency scan](https://github.com/stefankabasaj/Courtly/actions/workflows
 
 [Stefan Kabasaj](https://github.com/stefankabasaj) — software engineer and former NCAA Division I tennis player at Sacramento State.
 
-[Engineering portfolio](https://stefankabasaj.me) · [Tennis portfolio](https://stefankabasajportfolio.com)
+[Engineering portfolio](https://stefankabasaj.me) · [Tennis portfolio](https://www.stefkabasaj.com)
