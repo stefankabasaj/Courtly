@@ -16,8 +16,16 @@
 set -euo pipefail
 
 BASE="http://localhost:8080/api/v1"
-COMPOSE=(docker compose -p courtly-smoke)
+PROJECT="courtly-smoke-$(date +%s)-$"
+COMPOSE=(docker compose -p "$PROJECT")
 CREATED_ENV=false
+RACE_DIR=""
+
+for tool in docker curl jq openssl python3; do
+    command -v "$tool" >/dev/null || { echo "Missing prerequisite: $tool" >&2; exit 1; }
+done
+docker compose version >/dev/null
+docker info >/dev/null
 
 # Throwaway settings. Shell variables win over .env in docker-compose.yml, so
 # your own .env (if you have one) is never used for any of these.
@@ -50,10 +58,10 @@ cleanup() {
         curl -s "$MAILPIT/messages?limit=100" | jq -r '.messages[] | "\(.To[0].Address)  \(.Subject)"' 2>/dev/null || true
     fi
     "${COMPOSE[@]}" down -v >/dev/null 2>&1 || true
+    if [ -n "$RACE_DIR" ]; then rm -rf -- "$RACE_DIR"; fi
     if [ "$CREATED_ENV" = true ]; then rm -f .env; fi
     exit "$status"
 }
-trap cleanup EXIT
 
 fail() { echo "FAIL: $*" >&2; exit 1; }
 pass() { echo "ok   $*"; }
@@ -104,6 +112,10 @@ kafka_cli() {
 psql_smoke() {
     "${COMPOSE[@]}" exec -T postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" "$@"
 }
+
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # docker-compose.yml lists .env as an env_file, so it has to exist
 if [ ! -f .env ]; then
@@ -203,13 +215,14 @@ book "outside opening hours (05-06) is rejected" 400 05 06
 # database constraint stands between them and a double booking. exactly one wins
 RACE_DIR=$(mktemp -d)
 seq 1 30 | xargs -P 30 -I{} sh -c '
-    curl -s -o /dev/null -w "%{http_code}\n" -X POST "$0/bookings" \
+    curl --connect-timeout 5 --max-time 30 -s -o /dev/null -w "%{http_code}\n" -X POST "$0/bookings" \
         -H "Authorization: Bearer $1" -H "Content-Type: application/json" \
         -d "{\"courtId\":\"$2\",\"startTime\":\"$3T20:00:00\",\"endTime\":\"$3T21:00:00\"}" > "$4/{}"
 ' "$BASE" "$USER_TOKEN" "$COURT_ID" "$DAY" "$RACE_DIR"
 WON=$(cat "$RACE_DIR"/* | grep -c '^201$' || true)
 LOST=$(cat "$RACE_DIR"/* | grep -c '^409$' || true)
-rm -rf "$RACE_DIR"
+rm -rf -- "$RACE_DIR"
+RACE_DIR=""
 [ "$WON" -eq 1 ] && [ "$LOST" -eq 29 ] || fail "30 parallel bookings for one slot: $WON won, $LOST got 409 (expected 1 and 29)"
 ROWS=$(psql_smoke -tAc "SELECT count(*) FROM courtly.bookings
                         WHERE court_id = '$COURT_ID' AND start_time = '${DAY} 20:00' AND status <> 'CANCELLED'")
@@ -552,7 +565,7 @@ case "$CODE" in
     *) fail "expected HTTP 502 or 504 after stopping all replicas, got $CODE" ;;
 esac
 
-bash scripts/verify-restore.sh --disposable -p courtly-smoke
+bash scripts/verify-restore.sh --disposable -p "$PROJECT"
 
 echo
 echo "Smoke test passed."
