@@ -2,21 +2,19 @@
 
 [![CI](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml/badge.svg)](https://github.com/stefankabasaj/Courtly/actions/workflows/ci.yml)
 
-Courtly is a REST API for tennis court availability, reservations, cancellations and simulated payments. PostgreSQL prevents overlapping reservations, including concurrent requests to separate API instances.
+Courtly is a tennis court booking API built with Java 21, Spring Boot 4.1 and PostgreSQL 16. Players can check availability, reserve a court and cancel a booking.
 
-The API uses Java 21, Spring Boot 4.1 and PostgreSQL 16. Payments are simulated, booking emails go to Mailpit in local development, and bookings use a single venue timezone. There is no customer-facing frontend in this repository.
+If two players request the same slot, PostgreSQL accepts only one reservation, even when the requests reach different API instances. The winning booking starts as `PENDING`. A successful simulated payment confirms it. If the payment deadline passes, Courtly cancels the unpaid booking and releases the slot.
+
+The API uses one venue timezone. To try it locally, use [Swagger UI or Postman](./Courtly/docs/review-guide.md#start-with-one-booking) and check Mailpit for booking emails.
 
 [Architecture](./Courtly/docs/architecture.md) · [Database model](./Courtly/docs/database.md) · [Review guide](./Courtly/docs/review-guide.md) · [Local setup](./Courtly/docs/local-setup.md) · [Deployment notes](./Courtly/docs/deployment.md) · [Design notes](./Courtly/docs/decisions.md) · [Application docs](./Courtly/README.md) · [Postman collection](./Courtly/Courtly-API.postman_collection.json)
 
-## API capabilities
+## Access and payments
 
-- Registration and login with JWT authentication, user/admin roles and per-request account status checks.
-- Court availability, reservations and cancellations.
-- Overlapping booking requests, rejected by a PostgreSQL exclusion constraint.
-- Simulated payments, concurrent retries and idempotency keys.
-- Automatic expiry of unpaid bookings.
-- Booking emails sent by a separate Kafka consumer.
-- Redis-backed login rate limits.
+- JWT authentication with user and admin roles. The API checks account status on every authenticated request.
+- Redis rate limits for login attempts.
+- Idempotency keys for simulated payments and row locks for concurrent retries.
 
 ## Runtime architecture
 
