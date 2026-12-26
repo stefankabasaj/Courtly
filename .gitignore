@@ -29,3 +29,14 @@ Thumbs.db
 
 # Packages staged by CI
 **/ci-artifacts/
+
+# Local environment and credential files at any repository depth
+.env
+.env.*
+!.env.example
+
+# Local IDE and build output
+.idea/
+.vscode/
+*.iml
+target/
