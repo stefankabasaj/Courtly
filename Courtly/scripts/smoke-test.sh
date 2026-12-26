@@ -16,7 +16,7 @@
 set -euo pipefail
 
 BASE="http://localhost:8080/api/v1"
-PROJECT="courtly-smoke-$(date +%s)-$"
+PROJECT="courtly-smoke-$(date +%s)-${BASHPID}"
 COMPOSE=(docker compose -p "$PROJECT")
 CREATED_ENV=false
 RACE_DIR=""
